@@ -1,57 +1,61 @@
-# Phase 01 Setup Design
+# 第一阶段基础搭建设计说明（Phase 01）
 
-**Date:** 2026-04-01
+**日期：** 2026-04-01
 
-**Context**
+## 一、背景
 
-This document captures the approved design for Phase 01 of the movie sentiment analysis system. The phase goal is to establish the development foundation and deliver a complete static frontend shell while staying within the phase boundary of three development services only: `mysql`, `backend`, and `frontend`.
+本文档用于固化电影口碑分析系统第一阶段的设计结论。本阶段的目标是先完成开发基础设施和前端静态页面骨架，并且严格遵守当前阶段只落地三个开发服务的边界：
 
-## Goal
+- `mysql`
+- `backend`
+- `frontend`
 
-Deliver a runnable Phase 01 workspace that:
+## 二、阶段目标
 
-- starts through Docker Compose with hot reload for frontend and backend
-- creates the core MySQL tables from SQLAlchemy models
-- exposes FastAPI mock endpoints that match `API_SPEC.md`
-- renders the full Vue 3 static UI skeleton described in `前端页面设计.md` and `前端UI风格报告.md`
-- provides screenshot-ready routes for PM review
+本阶段需要交付一个可运行、可演示、可继续扩展的基础工程，满足以下要求：
 
-## Scope Boundaries
+- 通过 Docker Compose 启动前后端与数据库开发环境，并支持热更新
+- 使用 SQLAlchemy 模型在 MySQL 中创建核心业务表
+- 提供与 [API_SPEC.md](c:\Users\23107\Desktop\电影口碑分析系统demo2\API_SPEC.md) 对齐的 FastAPI Mock 接口
+- 按照 [前端页面设计.md](c:\Users\23107\Desktop\电影口碑分析系统demo2\前端页面设计.md) 和 [前端UI风格报告.md](c:\Users\23107\Desktop\电影口碑分析系统demo2\前端UI风格报告.md) 完成整套 Vue 3 静态页面骨架
+- 输出可截图、可给 PM 检阅的关键路由页面
 
-### In Scope
+## 三、范围边界
 
-- `docker-compose.yml` with `mysql`, `backend`, and `frontend`
-- `backend/Dockerfile.dev` and `frontend/Dockerfile.dev`
-- bind mounts for local source code into both app containers
-- FastAPI app skeleton with async SQLAlchemy setup
-- core database models: `Movie`, `Review`, `Task`
-- startup-time table creation via `Base.metadata.create_all`
-- mock API routes for auth, dashboard, movies, spider, NLP, and reports
-- Vue 3 application scaffold with router, layout shell, and static pages
-- Element Plus and ECharts based static UI with mock data
-- PM-facing instructions for how to inspect the UI locally
+### 3.1 本阶段范围内
 
-### Out of Scope
+- 编写根目录 `docker-compose.yml`
+- 编写 `backend/Dockerfile.dev` 与 `frontend/Dockerfile.dev`
+- 使用 bind mount 机制将本地源码目录挂载进前后端容器
+- 搭建 FastAPI 基础工程与异步 SQLAlchemy 连接
+- 建立核心数据模型：`Movie`、`Review`、`Task`
+- 在应用启动时执行 `Base.metadata.create_all`
+- 按模块建立认证、看板、电影、爬虫、NLP、报告等 Mock 路由
+- 搭建 Vue 3 工程、路由、布局骨架与静态页面
+- 引入 Element Plus 与 ECharts，并完成基于 Mock 数据的界面渲染
+- 补充 PM 查看静态 UI 的运行说明
 
-- Redis, Celery workers, Playwright spider, and NLP execution pipeline
-- real JWT auth enforcement
-- real database-backed read/write behavior for API routes
-- SSE/WebSocket live updates
-- Alembic migrations
-- production Docker images and deployment hardening
+### 3.2 本阶段范围外
 
-## Chosen Approach
+- Redis、Celery Worker、Playwright 爬虫、NLP 实际分析链路
+- 真实 JWT 鉴权与权限校验
+- 基于数据库真实读写的业务接口逻辑
+- SSE / WebSocket 实时数据推送
+- Alembic 迁移体系
+- 生产环境镜像和部署加固
 
-The approved implementation approach is the balanced phase design:
+## 四、已确认方案
 
-1. keep service scope minimal for Phase 01
-2. make backend and frontend directory boundaries future-proof
-3. create real database tables now, while returning mock payloads at the API layer
-4. build the full visual shell now, while delaying real business logic to later phases
+本阶段采用“阶段均衡方案”：
 
-This keeps the phase focused and reviewable without forcing later phases to rewrite the foundation.
+1. 服务数量严格控制在 `mysql + backend + frontend`
+2. 目录结构一次性搭对，为后续 Phase 02 / Phase 03 留出扩展空间
+3. 数据库表本阶段真实创建，但接口层先返回 Mock 数据
+4. 前端页面本阶段完整静态落地，但重业务逻辑延后
 
-## Repository Structure
+这样既不会让 `Phase 01` 失控，也能避免后续阶段推倒重来。
+
+## 五、仓库结构设计
 
 ```text
 .
@@ -122,55 +126,61 @@ This keeps the phase focused and reviewable without forcing later phases to rewr
                 `-- element-overrides.scss
 ```
 
-## Container and Runtime Design
+该结构的目的不是提前把所有未来模块做完，而是把“边界”先搭对：
 
-### Docker Compose
+- 后端路由、模式、Mock 数据分离
+- 前端布局、页面、组件、样式、Mock 数据分离
+- 当前阶段轻量，后续阶段可直接往里加真实逻辑
 
-The compose file will define only three services:
+## 六、容器与运行时设计
+
+### 6.1 Docker Compose 服务
+
+`docker-compose.yml` 只定义三个服务：
 
 - `mysql`
 - `backend`
 - `frontend`
 
-### MySQL
+### 6.2 MySQL 服务
 
-- based on `mysql:8.0`
-- uses a named volume for `/var/lib/mysql`
-- exposes `3306`
-- seeded only through model-based table creation, not SQL dump scripts
+- 基于 `mysql:8.0`
+- 使用命名卷挂载 `/var/lib/mysql`
+- 对外暴露 `3306`
+- 不引入初始化 SQL 文件，先通过 ORM 模型建表
 
-### Backend
+### 6.3 后端服务
 
-- built from `backend/Dockerfile.dev`
-- runs `uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`
-- bind mounts `./backend` into the container working directory
-- connects to MySQL through environment variables
+- 基于 `backend/Dockerfile.dev` 构建
+- 容器内运行 `uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`
+- 通过 bind mount 挂载本地 `./backend`
+- 使用环境变量连接 MySQL
 
-### Frontend
+### 6.4 前端服务
 
-- built from `frontend/Dockerfile.dev`
-- runs Vite dev server on `0.0.0.0`
-- bind mounts `./frontend` into the container working directory
-- exposes the dev server for browser review
+- 基于 `frontend/Dockerfile.dev` 构建
+- 容器内运行 Vite 开发服务器，并监听 `0.0.0.0`
+- 通过 bind mount 挂载本地 `./frontend`
+- 暴露前端开发端口供浏览器访问
 
-## Backend Design
+## 七、后端设计
 
-### Application Shape
+### 7.1 应用结构
 
-FastAPI will be structured as a small layered app:
+FastAPI 采用轻量分层结构：
 
-- `core` for runtime configuration
-- `db` for engine and base setup
-- `models` for ORM declarations
-- `schemas` for request and response contracts
-- `api/routes` for endpoint registration
-- `mock` for centralized fake payload producers
+- `core`：运行配置
+- `db`：数据库基类与会话管理
+- `models`：ORM 模型
+- `schemas`：请求与响应结构
+- `api/routes`：路由模块
+- `mock`：假数据生成逻辑
 
-### Database Layer
+这样做的目的是保证路由层足够薄，后续把 Mock 替换成真实服务时，不需要推翻整体结构。
 
-The backend uses async SQLAlchemy so later phases can keep the same foundation.
+### 7.2 数据模型
 
-The initial models are:
+本阶段建立三个核心模型：
 
 #### Movie
 
@@ -211,21 +221,21 @@ The initial models are:
 - `created_at`
 - `updated_at`
 
-`Task.task_uuid` exists so later queue integration can return stable external task identifiers without redesigning the table.
+其中 `Task.task_uuid` 用于对应接口层返回的任务编号，后续接 Celery 时可以平滑延续，不需要改表。
 
-### Table Creation Strategy
+### 7.3 建表策略
 
-Phase 01 uses startup-driven table creation:
+第一阶段采用“启动即建表”的方式：
 
-- application startup opens an async engine connection
-- `Base.metadata.create_all` runs against MySQL
-- successful startup is later verified by inspecting the created tables from inside the database
+1. FastAPI 启动时创建异步数据库连接
+2. 执行 `Base.metadata.create_all`
+3. 通过 MySQL 中的真实表结构证明模型已落库
 
-This avoids migration overhead while still proving that the schema exists.
+本阶段不引入 Alembic，避免为了基础搭建增加额外复杂度。
 
-### API Behavior
+### 7.4 API 行为约束
 
-All routes return the standard envelope defined in `API_SPEC.md`:
+所有接口统一返回标准响应壳：
 
 ```json
 {
@@ -235,9 +245,9 @@ All routes return the standard envelope defined in `API_SPEC.md`:
 }
 ```
 
-The response bodies will match the documented field names and shapes exactly, but values remain mock data for this phase.
+接口路径和字段名严格遵守 [API_SPEC.md](c:\Users\23107\Desktop\电影口碑分析系统demo2\API_SPEC.md)，但本阶段的数据内容先使用 Mock 值。
 
-Planned route groups:
+计划提供的路由包括：
 
 - `POST /api/v1/auth/login`
 - `GET /api/v1/dashboard/stats`
@@ -251,31 +261,30 @@ Planned route groups:
 - `GET /api/v1/reports/movies/{id}/sentiment`
 - `GET /api/v1/reports/movies/{id}/wordcloud`
 
-Mock payload generation will live outside the route handlers so the API surface stays clean and easy to replace later.
+Mock 数据逻辑集中放在 `backend/app/mock/`，避免把大段字典直接堆进路由函数。
 
-## Frontend Design
+## 八、前端设计
 
-### Visual Direction
+### 8.1 视觉方向
 
-The approved visual direction is option `A`:
+前端视觉方向已确认采用 `A` 方案：
 
-- cool light gradient glassmorphism for login
-- white sidebar with blue active state
-- light gray page background
-- rounded white cards with shadow instead of borders
-- strong use of the brand blue `#4480F7`
-- supporting overview colors `#F5A623`, `#20C997`, and `#8B5CF6`
+- 登录页使用冷色渐变毛玻璃风格
+- 后台采用白底侧栏、浅灰内容区
+- 主品牌色固定为 `#4480F7`
+- 四色概览卡片使用蓝、橙、绿、紫
+- 全局弱化边框，强调大圆角和轻阴影
 
-### Styling Rules
+### 8.2 样式约束
 
-The frontend will implement global style tokens first, then override Element Plus defaults to remove hard borders and enforce:
+前端要先建立全局设计变量，再覆盖 Element Plus 默认样式，重点约束如下：
 
-- card radius in the `12px` to `16px` range
-- `box-shadow` based surfaces
-- large whitespace between modules
-- `Inter`, `Helvetica Neue`, `PingFang SC`, `Microsoft YaHei`, and sans-serif stack
+- 卡片圆角统一在 `12px` 到 `16px`
+- 卡片、面板、表格去掉硬边框，改用 `box-shadow`
+- 模块间通过留白分隔，不靠粗线条
+- 字体族采用 `"Inter", "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif`
 
-### Route Plan
+### 8.3 路由规划
 
 - `/login`
 - `/dashboard`
@@ -283,93 +292,101 @@ The frontend will implement global style tokens first, then override Element Plu
 - `/nlp`
 - `/reports`
 
-The root app uses a shared layout shell for every route except `/login`.
+除 `/login` 外，其余页面共用统一后台布局壳。
 
-### Page Responsibilities
+### 8.4 页面职责
 
-#### Login
+#### 登录页
 
-- full-screen gradient background
-- centered glass card
-- username and password form
-- loading button state
-- success path routes to dashboard
+- 全屏渐变背景
+- 居中的毛玻璃登录卡片
+- 用户名、密码输入框
+- 登录中按钮加载态
+- 成功后跳转到 `/dashboard`
 
-#### Dashboard
+#### 数据看板页
 
-- four colored overview cards
-- a trend chart placeholder with mock ECharts data
-- supporting summary statistic tiles
-- recent movie list in card-style list rows
+- 顶部四色概览卡片
+- 一块趋势图区域，使用 Mock 的 ECharts 数据
+- 一组辅助统计卡片
+- 最近添加电影的卡片式列表
 
-#### Movies
+#### 电影管理页
 
-- action area with "new crawl task" and "manual QR verify"
-- a static movie list block with poster, counts, and status
-- mock review drawer and append crawl entry points
+- 顶部操作区，包含“新建爬取任务”和“人工扫码验证”
+- 静态电影列表块，展示海报、状态、评论数等信息
+- 预留“查看评论”抽屉与“追加爬取”入口
 
-#### NLP
+#### NLP 调度页
 
-- overview of processed versus unprocessed counts
-- job progress presentation
-- primary action for dispatching analysis
+- 展示已分析 / 未分析状态概况
+- 展示作业进度信息
+- 提供启动分析的主按钮
 
-#### Reports
+#### 报告分析页
 
-- movie selector/info card
-- sentiment donut chart
-- trend chart
-- word cloud
+- 顶部电影选择信息卡
+- 情感分布环形图
+- 趋势图
+- 词云图
 
-### Frontend Data Strategy
+### 8.5 前端数据策略
 
-Phase 01 frontend can render from static mock modules, but field names should mirror backend API responses. A thin API layer remains in place so later phases can switch from local mock to backend mock without refactoring view components.
+本阶段前端允许直接使用本地 Mock 模块渲染页面，但字段命名必须与后端 API 保持一致。同时保留一层轻量的数据访问封装，后续切换为真实接口时不重写页面组件。
 
-## Data Flow
+## 九、数据流设计
 
-The Phase 01 flow is intentionally simple:
+第一阶段的数据流保持简单、可控：
 
-1. frontend bootstraps route and view state
-2. view pulls mock data through a thin data access layer
-3. backend mock endpoints exist in parallel for API verification and future integration
-4. backend startup creates database tables in MySQL
+1. 前端按路由进入页面
+2. 页面通过本地 Mock 或轻量 API 封装获取展示数据
+3. 后端并行提供协议正确的 Mock 接口
+4. 后端启动时真实创建数据库表
 
-This preserves the architecture contract that frontend development is not blocked on crawler or NLP readiness.
+这样可以同时满足：
 
-## Error Handling
+- 前端静态页面先完成并可评审
+- 后端接口协议先对齐
+- 数据库基础设施已打底
 
-Phase 01 error handling focuses on clarity rather than full resilience:
+## 十、错误处理原则
 
-- login form validates required fields and shows loading state
-- dialogs and drawers show mock success feedback paths
-- backend startup failures expose actionable container logs
-- API parsing on frontend consistently expects `code`, `message`, and `data`
+本阶段只做必要的清晰反馈，不追求完整容错体系：
 
-## Verification Plan
+- 登录页有基础表单校验与按钮加载状态
+- 电影管理页和其他操作弹窗有 Mock 成功反馈
+- 后端连接或建表失败时，容器日志可直接定位问题
+- 前端统一按 `code / message / data` 结构解析响应
 
-Phase 01 will be considered ready when the following are demonstrated:
+## 十一、验收方式
 
-- `docker compose up` starts `mysql`, `backend`, and `frontend`
-- MySQL tables for the core models exist
-- backend mock endpoints return the agreed JSON envelopes and shapes
-- frontend routes render complete static pages
-- screenshots are collected for `/login`, `/dashboard`, `/movies`, `/nlp`, and `/reports`
-- PM receives short local run instructions for frontend review
+当以下内容全部成立时，可视为第一阶段达到交付标准：
 
-## Risks and Mitigations
+- `docker compose up` 可以启动 `mysql`、`backend`、`frontend`
+- MySQL 中已存在核心模型对应的数据表
+- FastAPI Mock 接口返回的 JSON 结构符合接口契约
+- 前端关键路由能完整展示静态页面
+- 已产出 `/login`、`/dashboard`、`/movies`、`/nlp`、`/reports` 的截图
+- 已提供给 PM 的本地运行和查看说明
 
-### Risk: frontend style drifts toward default Element Plus
+## 十二、风险与应对
 
-Mitigation: install tokens and Element overrides before page polish, and avoid default bordered cards and tables.
+### 风险 1：前端样式退回默认 Element Plus 风格
 
-### Risk: backend mock payloads drift from the API contract
+应对：先写全局设计变量和组件库覆盖样式，再开发页面，避免默认边框和默认圆角污染界面。
 
-Mitigation: centralize payload definitions and keep schema names aligned with `API_SPEC.md`.
+### 风险 2：后端 Mock 数据与接口契约漂移
 
-### Risk: startup-time table creation masks future migration needs
+应对：将 Mock 数据结构集中管理，并严格以 [API_SPEC.md](c:\Users\23107\Desktop\电影口碑分析系统demo2\API_SPEC.md) 为字段基准。
 
-Mitigation: explicitly treat `create_all` as a Phase 01-only bootstrap choice and leave migrations for later phases.
+### 风险 3：启动即建表方案掩盖后续迁移需求
 
-## Implementation Handoff
+应对：明确该策略只服务于第一阶段，后续正式进入演进阶段时再补充 Alembic。
 
-The next step after spec approval is to write a concrete implementation plan for Phase 01 and then execute it. That implementation should preserve the approved service boundary, the approved light visual direction, and the "real tables, mock API, static UI" strategy documented here.
+## 十三、后续衔接
+
+在本设计文档获批后，下一步进入实现计划编写。实现阶段必须继续遵守以下三条不变约束：
+
+- 只落地 `mysql + backend + frontend` 三个服务
+- 前端维持已确认的浅色玻璃拟态视觉方向
+- 采用“真实建表、Mock 接口、静态 UI”这一阶段策略
