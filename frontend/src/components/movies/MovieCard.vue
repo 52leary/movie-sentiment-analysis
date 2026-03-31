@@ -8,8 +8,8 @@
       <el-tag effect="dark" type="info">{{ movie.spiderStatus }}</el-tag>
     </div>
     <div class="actions">
-      <el-button text type="primary" @click="$emit('view-reviews')">查看评论</el-button>
-      <el-button text type="success" @click="$emit('append-task')">追加爬取</el-button>
+      <el-button text type="primary" @click="$emit('view-reviews', movie.id)">查看评论</el-button>
+      <el-button text type="success" @click="$emit('append-task', movie)">追加爬取</el-button>
     </div>
   </article>
 </template>

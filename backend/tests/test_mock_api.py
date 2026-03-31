@@ -21,7 +21,8 @@ def test_movies_response_matches_contract():
     body = response.json()
     assert response.status_code == 200
     assert body["code"] == 200
-    assert body["data"]["items"][0]["douban_id"] == "1292052"
+    assert "total" in body["data"]
+    assert "items" in body["data"]
 
 
 def test_report_wordcloud_returns_array_data():

@@ -1,13 +1,40 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.mock.movies import movies_payload, reviews_payload
+from app.db.session import get_db
+from app.models.movie import Movie
+from app.models.review import Review
 
 router = APIRouter(prefix="/api/v1/movies", tags=["movies"])
 
 
 @router.get("")
-async def list_movies(page: int = Query(default=1, ge=1), size: int = Query(default=20, ge=1, le=100)):
-    return {"code": 200, "message": "success", "data": movies_payload(page=page, size=size)}
+async def list_movies(
+    page: int = Query(default=1, ge=1),
+    size: int = Query(default=20, ge=1, le=100),
+    session: AsyncSession = Depends(get_db),
+):
+    offset = (page - 1) * size
+    total = await session.scalar(select(func.count(Movie.id)))
+    rows = await session.scalars(
+        select(Movie).order_by(Movie.created_at.desc(), Movie.id.desc()).offset(offset).limit(size)
+    )
+
+    items = [
+        {
+            "id": item.id,
+            "douban_id": item.douban_id,
+            "title": item.title,
+            "poster_url": item.poster_url,
+            "rating": item.rating,
+            "review_count": item.review_count,
+            "spider_status": item.spider_status,
+            "last_crawled_at": item.last_crawled_at.isoformat() if item.last_crawled_at else None,
+        }
+        for item in rows
+    ]
+    return {"code": 200, "message": "success", "data": {"total": int(total or 0), "items": items}}
 
 
 @router.get("/{movie_id}/reviews")
@@ -15,9 +42,23 @@ async def list_reviews(
     movie_id: int,
     page: int = Query(default=1, ge=1),
     size: int = Query(default=50, ge=1, le=100),
+    session: AsyncSession = Depends(get_db),
 ):
-    return {
-        "code": 200,
-        "message": "success",
-        "data": reviews_payload(movie_id=movie_id, page=page, size=size),
-    }
+    offset = (page - 1) * size
+    total = await session.scalar(select(func.count(Review.id)).where(Review.movie_id == movie_id))
+    rows = await session.scalars(
+        select(Review).where(Review.movie_id == movie_id).order_by(Review.id.asc()).offset(offset).limit(size)
+    )
+    items = [
+        {
+            "id": item.id,
+            "author": item.author,
+            "content": item.content,
+            "rating_stars": item.rating_stars,
+            "publish_time": item.publish_time.isoformat() if item.publish_time else None,
+            "nlp_polarity": item.nlp_polarity,
+            "nlp_score": item.nlp_score,
+        }
+        for item in rows
+    ]
+    return {"code": 200, "message": "success", "data": {"total": int(total or 0), "items": items}}

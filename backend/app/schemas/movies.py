@@ -1,6 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SpiderTaskRequest(BaseModel):
     target_url: str
-    fetch_count: int
+    fetch_count: int = Field(ge=20, le=200)
