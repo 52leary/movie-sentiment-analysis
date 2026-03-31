@@ -1,0 +1,20 @@
+from datetime import date, datetime
+
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"), index=True)
+    author: Mapped[str] = mapped_column(String(128))
+    content: Mapped[str] = mapped_column(Text)
+    rating_stars: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    publish_time: Mapped[date | None] = mapped_column(Date, nullable=True)
+    nlp_polarity: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    nlp_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

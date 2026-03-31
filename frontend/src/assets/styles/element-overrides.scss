@@ -1,0 +1,19 @@
+.el-card,
+.el-table,
+.el-dialog,
+.el-drawer,
+.el-select__wrapper,
+.el-input__wrapper {
+  border: none !important;
+  border-radius: var(--soft-radius) !important;
+  box-shadow: var(--card-shadow) !important;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--primary-blue) !important;
+  --el-button-border-color: var(--primary-blue) !important;
+}
+
+.el-menu {
+  border-right: none !important;
+}
