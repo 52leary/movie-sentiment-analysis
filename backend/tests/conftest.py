@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.db.base import Base
+from app.db.schema_sync import ensure_nlp_columns
 from app.db.session import engine
 
 
@@ -15,7 +16,9 @@ from app.db.session import engine
 def reset_db():
     async def _prepare() -> None:
         async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
             await conn.run_sync(Base.metadata.create_all)
+        await ensure_nlp_columns(engine)
         async with engine.begin() as conn:
             for table in reversed(Base.metadata.sorted_tables):
                 await conn.execute(delete(table))
