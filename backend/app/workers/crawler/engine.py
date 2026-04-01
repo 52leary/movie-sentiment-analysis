@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from io import BytesIO
 import math
 import os
 import random
@@ -7,11 +8,17 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 try:
     import pandas as pd
 except ImportError:  # pragma: no cover
     pd = None
+
+try:
+    import qrcode
+except ImportError:  # pragma: no cover
+    qrcode = None
 
 try:
     from playwright.async_api import async_playwright
@@ -43,19 +50,29 @@ def parse_douban_id(target_url: str) -> str | None:
 
 
 def build_qrcode_data_url(seed: str) -> str:
-    # Deterministic SVG payload so frontend can render a real base64 image.
-    svg = f"""
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
-  <rect width="240" height="240" fill="#FFFFFF"/>
-  <rect x="16" y="16" width="208" height="208" fill="#111827"/>
-  <rect x="32" y="32" width="176" height="176" fill="#FFFFFF"/>
-  <text x="120" y="112" text-anchor="middle" font-size="16" fill="#111827">Douban Auth</text>
-  <text x="120" y="136" text-anchor="middle" font-size="12" fill="#374151">{seed}</text>
-  <text x="120" y="162" text-anchor="middle" font-size="12" fill="#6B7280">scan with app</text>
-</svg>
-""".strip()
-    encoded = base64.b64encode(svg.encode("utf-8")).decode("utf-8")
-    return f"data:image/svg+xml;base64,{encoded}"
+    query = urlencode({"source": "movie_review_demo", "seed": seed})
+    auth_url = f"https://www.douban.com/accounts/login?{query}"
+
+    if qrcode is not None:
+        qr = qrcode.QRCode(
+            version=2,
+            error_correction=qrcode.constants.ERROR_CORRECT_M,
+            box_size=8,
+            border=2,
+        )
+        qr.add_data(auth_url)
+        qr.make(fit=True)
+        image = qr.make_image(fill_color="black", back_color="white")
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        encoded = base64.b64encode(buffer.getvalue()).decode("utf-8")
+        return f"data:image/png;base64,{encoded}"
+
+    # Safe fallback if qrcode dependency is missing at runtime.
+    tiny_png = (
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mP8/5+hHgAHggJ/P6lJXQAAAABJRU5ErkJggg=="
+    )
+    return f"data:image/png;base64,{tiny_png}"
 
 
 class DoubanCrawlerEngine:

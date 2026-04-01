@@ -1,4 +1,5 @@
 import asyncio
+import base64
 
 from fastapi.testclient import TestClient
 
@@ -35,7 +36,10 @@ def test_qrcode_endpoint_returns_renderable_base64():
     body = response.json()
     assert response.status_code == 200
     assert body["code"] == 200
-    assert body["data"].startswith("data:image/")
+    assert body["data"].startswith("data:image/png;base64,")
+    payload = body["data"].split(",", 1)[1]
+    image_bytes = base64.b64decode(payload)
+    assert image_bytes.startswith(b"\x89PNG\r\n\x1a\n")
     assert len(body["data"]) > 50
 
 
