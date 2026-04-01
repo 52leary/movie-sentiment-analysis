@@ -13,7 +13,7 @@ from app.models.movie import Movie
 from app.models.review import Review
 from app.models.task import Task
 from app.db.session import AsyncSessionLocal
-from workers.crawler.engine import DoubanCrawlerEngine, build_qrcode_data_url, parse_douban_id
+from app.workers.crawler.engine import DoubanCrawlerEngine, build_qrcode_data_url, parse_douban_id
 
 
 class SpiderEventBroker:
