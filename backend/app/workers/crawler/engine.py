@@ -82,8 +82,10 @@ def build_qrcode_data_url(seed: str) -> str:
 class DoubanCrawlerEngine:
     def __init__(self, config: CrawlConfig | None = None) -> None:
         self.config = config or CrawlConfig()
+        self._last_movie_profile: dict[str, Any] | None = None
 
     async def crawl_reviews(self, target_url: str, fetch_count: int) -> list[dict[str, Any]]:
+        self._last_movie_profile = None
         use_playwright = os.getenv("CRAWLER_USE_PLAYWRIGHT", "true").lower() == "true"
         allow_simulated = os.getenv("CRAWLER_ALLOW_SIMULATED", "false").lower() == "true"
 
@@ -133,7 +135,7 @@ class DoubanCrawlerEngine:
         if async_playwright is None:
             raise RuntimeError("Playwright runtime 不可用。")
 
-        comment_url = self._build_comment_page_urls(target_url=target_url, fetch_count=1)[0]
+        subject_url = self._build_subject_url(target_url)
         launch_args = ["--disable-blink-features=AutomationControlled"]
         if os.getenv("PLAYWRIGHT_DOCKER_ARGS", "true").lower() == "true":
             launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
@@ -149,7 +151,7 @@ class DoubanCrawlerEngine:
             await self._load_cookies(context)
             page = await context.new_page()
             try:
-                response = await page.goto(comment_url, wait_until="domcontentloaded", timeout=60000)
+                response = await page.goto(subject_url, wait_until="domcontentloaded", timeout=60000)
                 if response is not None and response.status in {403, 429}:
                     raise CrawlerBlockedError(f"电影主页请求被拒绝: {response.status}")
 
@@ -165,7 +167,9 @@ class DoubanCrawlerEngine:
                         break
                 if not title:
                     title = (await page.title()).replace(" (豆瓣)", "").strip()
-                title = title.replace("短评", "").strip()
+                title = title.replace("的短评", "").replace("短评", "").strip()
+                if title in {"豆瓣", "豆瓣电影"}:
+                    title = ""
 
                 poster_url = ""
                 for selector in ["#mainpic img", ".aside img", ".article .aside img"]:
@@ -194,6 +198,12 @@ class DoubanCrawlerEngine:
                 await page.close()
                 await context.close()
                 await browser.close()
+
+    def _build_subject_url(self, target_url: str) -> str:
+        douban_id = parse_douban_id(target_url)
+        if not douban_id:
+            raise ValueError("无法从目标链接中识别豆瓣电影 ID")
+        return f"https://movie.douban.com/subject/{douban_id}/"
 
     async def _crawl_with_playwright_concurrency(
         self,
@@ -251,6 +261,10 @@ class DoubanCrawlerEngine:
                 await self._simulate_human_scroll(page)
                 await self._simulate_human_wait()
                 await page.wait_for_selector("div.comment-item", timeout=15000)
+                if self._last_movie_profile is None:
+                    profile = await self._extract_profile_from_comment_page(page)
+                    if profile:
+                        self._last_movie_profile = profile
 
                 rows = await page.eval_on_selector_all(
                     "div.comment-item",
@@ -275,6 +289,38 @@ class DoubanCrawlerEngine:
                 return [row for row in normalized if row is not None]
             finally:
                 await page.close()
+
+    async def _extract_profile_from_comment_page(self, page: Any) -> dict[str, Any] | None:
+        heading = await self._extract_text(page, "#content h1")
+        title = heading.replace("的短评", "").strip() if heading else ""
+        if not title:
+            page_title = (await page.title()).replace(" (豆瓣)", "").strip()
+            title = page_title.replace("的短评", "").strip()
+        if title in {"豆瓣", "豆瓣电影"}:
+            title = ""
+
+        poster_url = ""
+        for selector in ["#content .aside .pic img", "#content .aside img", ".aside .pic a img"]:
+            node = await page.query_selector(selector)
+            if node is None:
+                continue
+            value = await page.eval_on_selector(
+                selector,
+                "el => el?.getAttribute('src') || el?.getAttribute('data-src') || ''",
+            )
+            if value:
+                poster_url = str(value).strip()
+                break
+
+        rating_text = await self._extract_text(page, "strong[property='v:average']")
+        rating = float(rating_text) if rating_text and rating_text != "暂无评分" else None
+        if not title and not poster_url and rating is None:
+            return None
+        return {
+            "title": title,
+            "poster_url": poster_url or None,
+            "rating": rating,
+        }
 
     def _normalize_review_row(self, row: dict[str, Any]) -> dict[str, Any] | None:
         author = str(row.get("author", "")).strip()
@@ -353,6 +399,10 @@ class DoubanCrawlerEngine:
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
         ]
         return random.choice(candidates)
+
+    @property
+    def last_movie_profile(self) -> dict[str, Any] | None:
+        return self._last_movie_profile
 
     async def _crawl_with_concurrency(
         self,

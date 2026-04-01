@@ -1,4 +1,6 @@
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -87,3 +89,53 @@ async def delete_movie(movie_id: int, session: AsyncSession = Depends(get_db)):
     await session.execute(delete(Movie).where(Movie.id == movie_id))
     await session.commit()
     return {"code": 200, "message": "success", "data": {"movie_id": movie_id, "deleted": True}}
+
+
+@router.get("/{movie_id}/poster")
+async def proxy_movie_poster(movie_id: int, session: AsyncSession = Depends(get_db)):
+    movie = await session.get(Movie, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="movie not found")
+
+    poster_url = str(movie.poster_url or "").strip()
+    if not poster_url:
+        target_url = f"https://movie.douban.com/subject/{movie.douban_id}/"
+        try:
+            profile = await spider_service._engine.fetch_movie_profile(target_url)
+        except Exception as exc:
+            raise HTTPException(status_code=404, detail=f"poster not found: {exc}") from exc
+
+        poster_url = str(profile.get("poster_url") or "").strip()
+        if not poster_url:
+            raise HTTPException(status_code=404, detail="poster not found")
+
+        title = str(profile.get("title") or "").strip()
+        if title and title not in {"豆瓣", "豆瓣电影"}:
+            movie.title = title
+        if profile.get("rating") is not None:
+            movie.rating = profile["rating"]
+        movie.poster_url = poster_url
+        await session.commit()
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://movie.douban.com/",
+    }
+    try:
+        async with httpx.AsyncClient(follow_redirects=True) as client:
+            remote = await client.get(poster_url, headers=headers, timeout=20.0)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"poster fetch failed: {exc}") from exc
+
+    if remote.status_code >= 400:
+        raise HTTPException(status_code=502, detail=f"poster upstream failed: {remote.status_code}")
+
+    content_type = remote.headers.get("content-type", "image/jpeg")
+    return Response(
+        content=remote.content,
+        media_type=content_type,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )

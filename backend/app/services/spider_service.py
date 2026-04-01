@@ -142,24 +142,26 @@ class SpiderService:
                 await session.commit()
                 await self._events.publish(task_id, self._event("running", "开始抓取评论"))
 
-                # Try to enrich movie metadata from subject page before persisting reviews.
-                try:
-                    profile = await self._engine.fetch_movie_profile(task.target_url or "")
-                    title = str(profile.get("title") or "").strip()
-                    poster_url = str(profile.get("poster_url") or "").strip()
-                    if title and title not in {"豆瓣", "豆瓣电影"}:
-                        movie.title = title
-                    if poster_url:
-                        movie.poster_url = poster_url
-                    if profile.get("rating") is not None:
-                        movie.rating = profile["rating"]
-                    await session.commit()
-                except Exception:
-                    # Metadata enrichment should not block review crawling.
-                    pass
-
                 fetch_count = task.fetch_count or 20
                 reviews = await self._engine.crawl_reviews(task.target_url or "", fetch_count)
+
+                # Prefer metadata extracted from the successful comment page crawl.
+                profile = self._engine.last_movie_profile or {}
+                if not profile:
+                    try:
+                        profile = await self._engine.fetch_movie_profile(task.target_url or "")
+                    except Exception:
+                        profile = {}
+
+                title = str(profile.get("title") or "").strip()
+                poster_url = str(profile.get("poster_url") or "").strip()
+                if title and title not in {"豆瓣", "豆瓣电影"}:
+                    movie.title = title
+                if poster_url:
+                    movie.poster_url = poster_url
+                if profile.get("rating") is not None:
+                    movie.rating = profile["rating"]
+
                 inserted_count = await self._write_reviews(session, movie, reviews)
 
                 task.status = "success"

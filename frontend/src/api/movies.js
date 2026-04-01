@@ -27,6 +27,11 @@ export async function deleteMovie(movieId) {
   return response.data.data;
 }
 
+export function buildMoviePosterUrl(movieId, version = "") {
+  const suffix = version ? `?v=${encodeURIComponent(version)}` : "";
+  return buildApiAbsoluteUrl(`/movies/${movieId}/poster${suffix}`);
+}
+
 export function buildSpiderEventStreamUrl(taskId) {
   return buildApiAbsoluteUrl(`/spider/tasks/${taskId}/events`);
 }

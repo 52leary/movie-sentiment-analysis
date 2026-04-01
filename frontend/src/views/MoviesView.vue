@@ -3,8 +3,12 @@
     <h1 class="page-title">电影库与爬虫调度</h1>
     <article class="panel movies-shell">
       <div class="action-row">
-        <el-button type="primary" size="large" @click="taskDialogOpen = true">新建爬取任务</el-button>
-        <el-button color="#F5A623" size="large" @click="requestQrcode">人工扫码验证</el-button>
+        <el-button class="header-action header-action--primary" size="large" @click="taskDialogOpen = true">
+          新建爬取任务
+        </el-button>
+        <el-button class="header-action header-action--warning" size="large" @click="requestQrcode">
+          人工扫码验证
+        </el-button>
       </div>
       <div class="cards">
         <MovieCard
@@ -41,6 +45,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 
 import {
   buildSpiderEventStreamUrl,
+  buildMoviePosterUrl,
   createSpiderTask,
   deleteMovie,
   fetchMovieReviews,
@@ -79,11 +84,13 @@ async function loadMovies() {
     const data = await fetchMovies(1, 20);
     movies.value = (data.items || []).map((item) => ({
       id: item.id,
-      title: item.title,
+      title: String(item.title || "").trim() || `豆瓣电影 ${item.douban_id}`,
       doubanId: item.douban_id,
       reviewCount: item.review_count,
       spiderStatus: item.spider_status,
-      posterUrl: item.poster_url || "https://via.placeholder.com/86x124?text=No+Poster"
+      posterUrl: item.poster_url
+        ? buildMoviePosterUrl(item.id, item.last_crawled_at || "")
+        : ""
     }));
   } catch {
     movies.value = [];
@@ -230,20 +237,49 @@ async function handleDeleteMovie(movie) {
 <style scoped>
 .movies-shell {
   margin-top: 16px;
-  padding: 20px;
+  padding: 22px;
 }
 
 .action-row {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .cards {
-  margin-top: 18px;
+  margin-top: 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.header-action {
+  margin: 0;
+  min-width: 152px;
+  border-radius: 12px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 16px rgba(31, 41, 55, 0.08);
+}
+
+.header-action--primary {
+  color: #fff;
+  background: linear-gradient(145deg, #4f89f8, #3f76eb);
+}
+
+.header-action--warning {
+  color: #fff;
+  background: linear-gradient(145deg, #f7b043, #ef8e17);
+}
+
+.header-action:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 20px rgba(31, 41, 55, 0.12);
+}
+
+.header-action:active {
+  transform: translateY(0);
+  box-shadow: 0 6px 14px rgba(31, 41, 55, 0.1);
 }
 </style>

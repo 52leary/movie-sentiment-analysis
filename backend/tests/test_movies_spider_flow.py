@@ -193,3 +193,103 @@ def test_task_run_updates_movie_title_and_poster(monkeypatch):
     movie_item = next(item for item in movies_body["data"]["items"] if item["id"] == movie_id)
     assert movie_item["title"] == "肖申克的救赎"
     assert movie_item["poster_url"] == "https://img.example.com/poster.jpg"
+
+
+def test_movie_poster_proxy_returns_image_bytes(monkeypatch):
+    async def _seed():
+        async with AsyncSessionLocal() as session:
+            movie = Movie(
+                douban_id="1777777",
+                title="海报测试电影",
+                poster_url="https://img.example.com/poster.jpg",
+                rating=8.5,
+                review_count=0,
+                spider_status="idle",
+            )
+            session.add(movie)
+            await session.commit()
+            await session.refresh(movie)
+            return movie.id
+
+    movie_id = asyncio.run(_seed())
+
+    class _FakeResponse:
+        status_code = 200
+        headers = {"content-type": "image/jpeg"}
+        content = b"\xff\xd8\xff\xd9"
+
+    class _FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, *args, **kwargs):
+            return _FakeResponse()
+
+    import app.api.routes.movies as movies_route_module
+
+    monkeypatch.setattr(movies_route_module.httpx, "AsyncClient", lambda *args, **kwargs: _FakeClient())
+
+    response = client.get(f"/api/v1/movies/{movie_id}/poster")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/jpeg")
+    assert response.content == b"\xff\xd8\xff\xd9"
+
+
+def test_movie_poster_proxy_backfills_missing_poster(monkeypatch):
+    async def _seed():
+        async with AsyncSessionLocal() as session:
+            movie = Movie(
+                douban_id="1292052",
+                title="待补全海报电影",
+                poster_url=None,
+                rating=9.6,
+                review_count=0,
+                spider_status="idle",
+            )
+            session.add(movie)
+            await session.commit()
+            await session.refresh(movie)
+            return movie.id
+
+    movie_id = asyncio.run(_seed())
+
+    class _FakeResponse:
+        status_code = 200
+        headers = {"content-type": "image/jpeg"}
+        content = b"\xff\xd8\xff\xd9"
+
+    class _FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, *args, **kwargs):
+            return _FakeResponse()
+
+    async def _fake_fetch_movie_profile(_: str):
+        return {
+            "title": "肖申克的救赎",
+            "poster_url": "https://img.example.com/backfill.jpg",
+            "rating": 9.7,
+        }
+
+    import app.api.routes.movies as movies_route_module
+
+    monkeypatch.setattr(movies_route_module.httpx, "AsyncClient", lambda *args, **kwargs: _FakeClient())
+    monkeypatch.setattr(movies_route_module.spider_service._engine, "fetch_movie_profile", _fake_fetch_movie_profile)
+
+    response = client.get(f"/api/v1/movies/{movie_id}/poster")
+    assert response.status_code == 200
+
+    async def _load_movie():
+        async with AsyncSessionLocal() as session:
+            return await session.get(Movie, movie_id)
+
+    movie = asyncio.run(_load_movie())
+    assert movie is not None
+    assert movie.poster_url == "https://img.example.com/backfill.jpg"

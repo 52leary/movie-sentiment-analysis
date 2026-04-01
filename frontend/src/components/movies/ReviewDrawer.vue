@@ -1,10 +1,10 @@
 <template>
   <el-drawer v-model="open" title="电影评论明细" size="40%">
     <div class="toolbar">
-      <span>从最新第</span>
+      <span class="toolbar-label">从最新第</span>
       <el-input-number v-model="startIndex" :min="1" :max="9999999" />
-      <span>条开始</span>
-      <el-button type="primary" @click="applyStart">应用</el-button>
+      <span class="toolbar-label">条开始</span>
+      <el-button class="apply-btn" @click="applyStart">应用</el-button>
     </div>
     <el-skeleton v-if="loading" :rows="5" animated />
     <div class="reviews">
@@ -69,8 +69,27 @@ function applyStart() {
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f6f8fc;
+}
+
+.toolbar-label {
+  color: #4b5565;
+  font-weight: 600;
+}
+
+.apply-btn {
+  margin: 0;
+  border-radius: 10px;
+  font-weight: 700;
+  color: #fff;
+  border: 1px solid transparent;
+  background: linear-gradient(145deg, #4f89f8, #3f76eb);
+  box-shadow: 0 8px 16px rgba(65, 120, 235, 0.22);
 }
 
 .reviews {
@@ -83,6 +102,7 @@ function applyStart() {
   background: var(--soft-grey);
   border-radius: 12px;
   padding: 12px;
+  border: 1px solid #edf1f8;
 }
 
 header {
