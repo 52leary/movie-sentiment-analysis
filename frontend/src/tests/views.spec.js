@@ -16,7 +16,8 @@ const elementStubs = {
   "el-tag": { template: "<span><slot /></span>" },
   "el-icon": { template: "<i><slot /></i>" },
   "el-progress": { template: "<div />" },
-  NlpMovieProgressCard: { template: "<div>NLP Card</div>" }
+  NlpMovieProgressCard: { template: "<div>NLP Card</div>" },
+  NlpResultsDrawer: { template: "<div>NLP Drawer</div>" }
 };
 
 const moviesGlobalConfig = {

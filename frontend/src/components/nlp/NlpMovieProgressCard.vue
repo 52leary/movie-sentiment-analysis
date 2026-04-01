@@ -11,13 +11,18 @@
     </div>
     <div class="actions">
       <el-progress :percentage="item.progress_percent" color="#20C997" :stroke-width="12" />
-      <el-button
-        type="primary"
-        :loading="busyMovieId === item.movie_id"
-        @click="$emit('start', item.movie_id)"
-      >
-        启动分析
-      </el-button>
+      <div class="button-row">
+        <el-button
+          type="primary"
+          :loading="busyMovieId === item.movie_id"
+          @click="$emit('start', item.movie_id)"
+        >
+          启动分析
+        </el-button>
+        <el-button plain :disabled="!canViewResults" @click="$emit('view-results', item.movie_id)">
+          查看结果
+        </el-button>
+      </div>
     </div>
   </article>
 </template>
@@ -30,7 +35,7 @@ const props = defineProps({
   busyMovieId: { type: Number, default: null }
 });
 
-defineEmits(["start"]);
+defineEmits(["start", "view-results"]);
 
 const tagType = computed(() => {
   const status = props.item.current_job_status;
@@ -44,6 +49,14 @@ const tagType = computed(() => {
     return "danger";
   }
   return "info";
+});
+
+const canViewResults = computed(() => {
+  return (
+    Number(props.item.done_reviews || 0) > 0 ||
+    Number(props.item.processing_reviews || 0) > 0 ||
+    Number(props.item.failed_reviews || 0) > 0
+  );
 });
 </script>
 
@@ -85,6 +98,12 @@ p {
   flex-direction: column;
   justify-content: center;
   gap: 14px;
+}
+
+.button-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 900px) {

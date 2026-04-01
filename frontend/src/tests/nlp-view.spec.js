@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/nlp", () => ({
   fetchNlpMovieProgress: vi.fn(),
+  fetchNlpMovieResults: vi.fn(),
   startMovieAnalysis: vi.fn()
 }));
 
@@ -13,23 +14,27 @@ vi.mock("element-plus", () => ({
   }
 }));
 
-import { fetchNlpMovieProgress, startMovieAnalysis } from "@/api/nlp";
+import { fetchNlpMovieProgress, fetchNlpMovieResults, startMovieAnalysis } from "@/api/nlp";
 import NlpView from "@/views/NlpView.vue";
 
 const stubs = {
   "el-button": { template: "<button @click=\"$emit('click')\"><slot /></button>" },
   "el-progress": { template: "<div><slot /></div>" },
   "el-tag": { template: "<span><slot /></span>" },
+  "el-drawer": { template: "<div><slot /></div>" },
+  "el-table": { template: "<div><slot /></div>" },
+  "el-table-column": { template: "<div><slot /></div>" },
   NlpMovieProgressCard: {
     props: ["item", "busyMovieId"],
     template:
-      "<button class='start-btn' @click=\"$emit('start', item.movie_id)\">{{ item.title }}</button>"
+      "<div><button class='start-btn' @click=\"$emit('start', item.movie_id)\">start</button><button class='view-btn' @click=\"$emit('view-results', item.movie_id)\">view</button></div>"
   }
 };
 
 describe("nlp view", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
@@ -46,7 +51,7 @@ describe("nlp view", () => {
     await flushPromises();
 
     expect(fetchNlpMovieProgress).toHaveBeenCalledTimes(1);
-    expect(wrapper.text()).toContain("测试电影");
+    expect(wrapper.find(".start-btn").exists()).toBe(true);
     wrapper.unmount();
   });
 
@@ -65,6 +70,77 @@ describe("nlp view", () => {
       batchSize: 100,
       reprocessFailed: false
     });
+    wrapper.unmount();
+  });
+
+  it("opens the results drawer and loads movie results", async () => {
+    fetchNlpMovieProgress.mockResolvedValue({
+      summary: { pending_reviews: 0, done_reviews: 20, worker_status: "idle" },
+      items: [
+        {
+          movie_id: 1,
+          title: "测试电影",
+          total_reviews: 10,
+          done_reviews: 10,
+          processing_reviews: 0,
+          failed_reviews: 0,
+          progress_percent: 100,
+          current_job_status: "SUCCESS"
+        }
+      ]
+    });
+    fetchNlpMovieResults.mockResolvedValueOnce({
+      movie: { movie_id: 1, title: "测试电影" },
+      summary: { total_reviews: 10, done_reviews: 10, positive_reviews: 6, current_job_status: "SUCCESS" },
+      reviews: [{ id: 9, author: "A", content: "评论", nlp_polarity: "POSITIVE" }]
+    });
+
+    const wrapper = shallowMount(NlpView, { global: { stubs } });
+    await flushPromises();
+    await wrapper.find(".view-btn").trigger("click");
+    await flushPromises();
+
+    expect(fetchNlpMovieResults).toHaveBeenCalledWith(1, { limit: 50 });
+    wrapper.unmount();
+  });
+
+  it("refreshes results while selected movie is still running", async () => {
+    fetchNlpMovieProgress.mockResolvedValue({
+      summary: { pending_reviews: 5, done_reviews: 20, worker_status: "busy" },
+      items: [
+        {
+          movie_id: 1,
+          title: "测试电影",
+          total_reviews: 10,
+          done_reviews: 4,
+          processing_reviews: 2,
+          failed_reviews: 0,
+          progress_percent: 40,
+          current_job_status: "STARTED"
+        }
+      ]
+    });
+    fetchNlpMovieResults
+      .mockResolvedValueOnce({
+        movie: { movie_id: 1, title: "测试电影" },
+        summary: { current_job_status: "STARTED", done_reviews: 4 },
+        reviews: []
+      })
+      .mockResolvedValueOnce({
+        movie: { movie_id: 1, title: "测试电影" },
+        summary: { current_job_status: "STARTED", done_reviews: 6 },
+        reviews: []
+      });
+
+    const wrapper = shallowMount(NlpView, { global: { stubs } });
+    await flushPromises();
+    await wrapper.find(".view-btn").trigger("click");
+    await flushPromises();
+
+    await vi.advanceTimersByTimeAsync(5000);
+    await flushPromises();
+
+    expect(fetchNlpMovieResults).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 });

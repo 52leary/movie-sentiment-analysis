@@ -28,6 +28,7 @@
           :item="item"
           :busy-movie-id="busyMovieId"
           @start="handleStart"
+          @view-results="handleViewResults"
         />
       </section>
 
@@ -35,6 +36,13 @@
         <p>当前还没有可展示的电影进度数据。</p>
       </section>
     </article>
+
+    <NlpResultsDrawer
+      v-model="resultDrawerVisible"
+      :result="selectedResult"
+      :loading="resultLoading"
+      :error="resultError"
+    />
   </section>
 </template>
 
@@ -42,11 +50,17 @@
 import { ElMessage } from "element-plus";
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 
-import { fetchNlpMovieProgress, startMovieAnalysis } from "@/api/nlp";
+import { fetchNlpMovieProgress, fetchNlpMovieResults, startMovieAnalysis } from "@/api/nlp";
 import NlpMovieProgressCard from "@/components/nlp/NlpMovieProgressCard.vue";
+import NlpResultsDrawer from "@/components/nlp/NlpResultsDrawer.vue";
 
 const items = ref([]);
 const busyMovieId = ref(null);
+const resultDrawerVisible = ref(false);
+const selectedMovieId = ref(null);
+const resultLoading = ref(false);
+const resultError = ref("");
+const selectedResult = ref(null);
 const summary = reactive({
   pendingReviews: 0,
   doneReviews: 0,
@@ -73,9 +87,38 @@ async function loadProgress() {
     summary.pendingReviews = data.summary?.pending_reviews || 0;
     summary.doneReviews = data.summary?.done_reviews || 0;
     summary.workerStatus = data.summary?.worker_status || "idle";
+
+    if (resultDrawerVisible.value && selectedMovieId.value) {
+      const currentMovie = items.value.find((item) => item.movie_id === selectedMovieId.value);
+      if (currentMovie?.current_job_status === "STARTED") {
+        await loadResults(selectedMovieId.value, { silent: true });
+      }
+    }
   } catch {
     ElMessage.error("拉取 NLP 进度失败");
   }
+}
+
+async function loadResults(movieId, { silent = false } = {}) {
+  if (!silent) {
+    resultLoading.value = true;
+  }
+  resultError.value = "";
+  try {
+    selectedResult.value = await fetchNlpMovieResults(movieId, { limit: 50 });
+  } catch {
+    resultError.value = "拉取电影分析结果失败";
+  } finally {
+    if (!silent) {
+      resultLoading.value = false;
+    }
+  }
+}
+
+async function handleViewResults(movieId) {
+  selectedMovieId.value = movieId;
+  resultDrawerVisible.value = true;
+  await loadResults(movieId);
 }
 
 async function handleStart(movieId) {

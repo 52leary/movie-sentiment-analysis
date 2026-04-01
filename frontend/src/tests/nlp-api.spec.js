@@ -8,7 +8,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 import apiClient from "@/api/client";
-import { fetchNlpMovieProgress, startMovieAnalysis } from "@/api/nlp";
+import { fetchNlpMovieProgress, fetchNlpMovieResults, startMovieAnalysis } from "@/api/nlp";
 
 describe("nlp api helpers", () => {
   it("fetches grouped movie progress", async () => {
@@ -30,5 +30,18 @@ describe("nlp api helpers", () => {
       reprocess_failed: true
     });
     expect(result.job_id).toBe("job-1");
+  });
+
+  it("fetches movie nlp results", async () => {
+    apiClient.get.mockResolvedValueOnce({
+      data: { data: { movie: { movie_id: 6 }, summary: { done_reviews: 1 }, reviews: [] } }
+    });
+
+    const result = await fetchNlpMovieResults(6, { limit: 20 });
+
+    expect(apiClient.get).toHaveBeenCalledWith("/nlp/movies/6/results", {
+      params: { limit: 20 }
+    });
+    expect(result.movie.movie_id).toBe(6);
   });
 });
