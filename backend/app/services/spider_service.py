@@ -142,6 +142,22 @@ class SpiderService:
                 await session.commit()
                 await self._events.publish(task_id, self._event("running", "开始抓取评论"))
 
+                # Try to enrich movie metadata from subject page before persisting reviews.
+                try:
+                    profile = await self._engine.fetch_movie_profile(task.target_url or "")
+                    title = str(profile.get("title") or "").strip()
+                    poster_url = str(profile.get("poster_url") or "").strip()
+                    if title and title not in {"豆瓣", "豆瓣电影"}:
+                        movie.title = title
+                    if poster_url:
+                        movie.poster_url = poster_url
+                    if profile.get("rating") is not None:
+                        movie.rating = profile["rating"]
+                    await session.commit()
+                except Exception:
+                    # Metadata enrichment should not block review crawling.
+                    pass
+
                 fetch_count = task.fetch_count or 20
                 reviews = await self._engine.crawl_reviews(task.target_url or "", fetch_count)
                 inserted_count = await self._write_reviews(session, movie, reviews)
@@ -156,6 +172,8 @@ class SpiderService:
                     task_id,
                     self._event("finished", "抓取完成", inserted_count=inserted_count),
                 )
+            except asyncio.CancelledError:
+                return
             except Exception as exc:  # pragma: no cover
                 task.status = "failed"
                 task.message = str(exc)
@@ -213,6 +231,19 @@ class SpiderService:
         payload: dict[str, Any] = {"phase": phase, "message": message, "timestamp": datetime.now(tz=UTC).isoformat()}
         payload.update(extra)
         return payload
+
+    async def cancel_tasks_for_movie(self, session: AsyncSession, movie_id: int) -> None:
+        task_ids = list(
+            await session.scalars(select(Task.task_uuid).where(Task.movie_id == movie_id))
+        )
+        for task_id in task_ids:
+            task = self._tasks.pop(task_id, None)
+            if task is not None and not task.done():
+                task.cancel()
+                await self._events.publish(
+                    task_id,
+                    self._event("cancelled", "电影已删除，任务取消"),
+                )
 
 
 spider_service = SpiderService()

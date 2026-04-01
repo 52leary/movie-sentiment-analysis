@@ -13,6 +13,7 @@
           :movie="movie"
           @view-reviews="openReviewDrawer"
           @append-task="taskDialogOpen = true"
+          @delete-movie="handleDeleteMovie"
         />
       </div>
     </article>
@@ -24,15 +25,28 @@
       :status-phase="spiderPhase"
       :status-text="spiderMessage"
     />
-    <ReviewDrawer v-model="reviewDrawerOpen" :loading="reviewsLoading" :reviews="reviews" />
+    <ReviewDrawer
+      v-model="reviewDrawerOpen"
+      :loading="reviewsLoading"
+      :reviews="reviews"
+      :start-from-latest="reviewStartFromLatest"
+      @apply-start-from-latest="applyReviewStart"
+    />
   </section>
 </template>
 
 <script setup>
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 
-import { buildSpiderEventStreamUrl, createSpiderTask, fetchMovieReviews, fetchMovies, fetchSpiderQrcode } from "@/api/movies";
+import {
+  buildSpiderEventStreamUrl,
+  createSpiderTask,
+  deleteMovie,
+  fetchMovieReviews,
+  fetchMovies,
+  fetchSpiderQrcode
+} from "@/api/movies";
 import MovieCard from "@/components/movies/MovieCard.vue";
 import ReviewDrawer from "@/components/movies/ReviewDrawer.vue";
 import SpiderAuthDialog from "@/components/movies/SpiderAuthDialog.vue";
@@ -43,6 +57,8 @@ const reviews = ref([]);
 const taskDialogOpen = ref(false);
 const reviewDrawerOpen = ref(false);
 const reviewsLoading = ref(false);
+const reviewStartFromLatest = ref(1);
+const currentReviewMovieId = ref(null);
 const qrcodeDialogOpen = ref(false);
 const qrcodeLoading = ref(false);
 const qrcodeData = ref("");
@@ -148,10 +164,19 @@ function closeEventSource() {
 }
 
 async function openReviewDrawer(movieId) {
+  currentReviewMovieId.value = movieId;
+  reviewStartFromLatest.value = 1;
   reviewDrawerOpen.value = true;
+  await loadReviews();
+}
+
+async function loadReviews() {
+  if (!currentReviewMovieId.value) {
+    return;
+  }
   reviewsLoading.value = true;
   try {
-    const data = await fetchMovieReviews(movieId, 1, 50);
+    const data = await fetchMovieReviews(currentReviewMovieId.value, 1, 50, reviewStartFromLatest.value);
     reviews.value = (data.items || []).map((item) => ({
       id: item.id,
       author: item.author,
@@ -163,6 +188,41 @@ async function openReviewDrawer(movieId) {
     ElMessage.error("评论加载失败。");
   } finally {
     reviewsLoading.value = false;
+  }
+}
+
+async function applyReviewStart(value) {
+  reviewStartFromLatest.value = Math.max(1, Number(value) || 1);
+  await loadReviews();
+}
+
+async function handleDeleteMovie(movie) {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除《${movie.title}》吗？这会删除电影、评论和爬取任务记录。`,
+      "删除确认",
+      {
+        type: "warning",
+        confirmButtonText: "删除",
+        cancelButtonText: "取消"
+      }
+    );
+  } catch {
+    return;
+  }
+
+  try {
+    await deleteMovie(movie.id);
+    ElMessage.success("电影已删除");
+    if (currentReviewMovieId.value === movie.id) {
+      reviewDrawerOpen.value = false;
+      currentReviewMovieId.value = null;
+      reviewStartFromLatest.value = 1;
+      reviews.value = [];
+    }
+    await loadMovies();
+  } catch {
+    ElMessage.error("删除失败，请稍后重试。");
   }
 }
 </script>

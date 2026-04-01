@@ -129,6 +129,72 @@ class DoubanCrawlerEngine:
                 self.config.blocked_retry_concurrency,
             )
 
+    async def fetch_movie_profile(self, target_url: str) -> dict[str, Any]:
+        if async_playwright is None:
+            raise RuntimeError("Playwright runtime 不可用。")
+
+        comment_url = self._build_comment_page_urls(target_url=target_url, fetch_count=1)[0]
+        launch_args = ["--disable-blink-features=AutomationControlled"]
+        if os.getenv("PLAYWRIGHT_DOCKER_ARGS", "true").lower() == "true":
+            launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
+        headless = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() == "true"
+
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(headless=headless, args=launch_args)
+            context = await browser.new_context(
+                locale="zh-CN",
+                user_agent=self._random_user_agent(),
+                viewport={"width": 1366, "height": 900},
+            )
+            await self._load_cookies(context)
+            page = await context.new_page()
+            try:
+                response = await page.goto(comment_url, wait_until="domcontentloaded", timeout=60000)
+                if response is not None and response.status in {403, 429}:
+                    raise CrawlerBlockedError(f"电影主页请求被拒绝: {response.status}")
+
+                await self._simulate_human_wait()
+                title = ""
+                for selector in [
+                    "#content h1 span",
+                    "h1 span",
+                    "span[property='v:itemreviewed']",
+                ]:
+                    title = await self._extract_text(page, selector)
+                    if title:
+                        break
+                if not title:
+                    title = (await page.title()).replace(" (豆瓣)", "").strip()
+                title = title.replace("短评", "").strip()
+
+                poster_url = ""
+                for selector in ["#mainpic img", ".aside img", ".article .aside img"]:
+                    node = await page.query_selector(selector)
+                    if node is None:
+                        continue
+                    value = await page.eval_on_selector(
+                        selector,
+                        "el => el?.getAttribute('src') || el?.getAttribute('data-src') || ''",
+                    )
+                    if value:
+                        poster_url = str(value).strip()
+                        break
+
+                rating_text = await self._extract_text(
+                    page,
+                    "strong[property='v:average']",
+                )
+                rating = float(rating_text) if rating_text and rating_text != "暂无评分" else None
+                return {
+                    "title": title.strip(),
+                    "poster_url": poster_url or None,
+                    "rating": rating,
+                }
+            finally:
+                await page.close()
+                await context.close()
+                await browser.close()
+
     async def _crawl_with_playwright_concurrency(
         self,
         page_urls: list[str],
@@ -272,6 +338,13 @@ class DoubanCrawlerEngine:
         cookies = payload.get("cookies") if isinstance(payload, dict) else None
         if isinstance(cookies, list) and cookies:
             await context.add_cookies(cookies)
+
+    async def _extract_text(self, page: Any, selector: str) -> str:
+        node = await page.query_selector(selector)
+        if node is None:
+            return ""
+        text = await node.text_content()
+        return str(text or "").strip()
 
     def _random_user_agent(self) -> str:
         candidates = [

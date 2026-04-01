@@ -10,6 +10,7 @@
     <div class="actions">
       <el-button text type="primary" @click="$emit('view-reviews', movie.id)">查看评论</el-button>
       <el-button text type="success" @click="$emit('append-task', movie)">追加爬取</el-button>
+      <el-button text type="danger" @click="$emit('delete-movie', movie)">删除电影</el-button>
     </div>
   </article>
 </template>
@@ -19,7 +20,7 @@ defineProps({
   movie: { type: Object, required: true }
 });
 
-defineEmits(["view-reviews", "append-task"]);
+defineEmits(["view-reviews", "append-task", "delete-movie"]);
 </script>
 
 <style scoped>

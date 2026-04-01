@@ -1,5 +1,11 @@
 <template>
   <el-drawer v-model="open" title="电影评论明细" size="40%">
+    <div class="toolbar">
+      <span>从最新第</span>
+      <el-input-number v-model="startIndex" :min="1" :max="9999999" />
+      <span>条开始</span>
+      <el-button type="primary" @click="applyStart">应用</el-button>
+    </div>
     <el-skeleton v-if="loading" :rows="5" animated />
     <div class="reviews">
       <article v-for="item in reviews" :key="item.id" class="review-card">
@@ -15,17 +21,19 @@
 </template>
 
 <script setup>
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
   reviews: { type: Array, default: () => [] },
-  loading: { type: Boolean, default: false }
+  loading: { type: Boolean, default: false },
+  startFromLatest: { type: Number, default: 1 }
 });
-const emit = defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "apply-start-from-latest"]);
 const open = defineModel({ type: Boolean, default: false });
 const reviews = computed(() => props.reviews);
 const loading = computed(() => props.loading);
+const startIndex = ref(props.startFromLatest);
 
 watch(
   () => props.modelValue,
@@ -43,9 +51,28 @@ watch(
     emit("update:modelValue", value);
   }
 );
+
+watch(
+  () => props.startFromLatest,
+  (value) => {
+    startIndex.value = value;
+  },
+  { immediate: true }
+);
+
+function applyStart() {
+  emit("apply-start-from-latest", startIndex.value);
+}
 </script>
 
 <style scoped>
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .reviews {
   display: flex;
   flex-direction: column;

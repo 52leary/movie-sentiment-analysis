@@ -1,10 +1,12 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.models.movie import Movie
 from app.models.review import Review
+from app.models.task import Task
+from app.services.spider_service import spider_service
 
 router = APIRouter(prefix="/api/v1/movies", tags=["movies"])
 
@@ -42,9 +44,10 @@ async def list_reviews(
     movie_id: int,
     page: int = Query(default=1, ge=1),
     size: int = Query(default=50, ge=1, le=100),
+    start_from_latest: int = Query(default=1, ge=1),
     session: AsyncSession = Depends(get_db),
 ):
-    offset = (page - 1) * size
+    offset = (start_from_latest - 1) + (page - 1) * size
     total = await session.scalar(select(func.count(Review.id)).where(Review.movie_id == movie_id))
     rows = await session.scalars(
         select(Review).where(Review.movie_id == movie_id).order_by(Review.id.desc()).offset(offset).limit(size)
@@ -61,4 +64,26 @@ async def list_reviews(
         }
         for item in rows
     ]
-    return {"code": 200, "message": "success", "data": {"total": int(total or 0), "items": items}}
+    return {
+        "code": 200,
+        "message": "success",
+        "data": {
+            "total": int(total or 0),
+            "start_from_latest": start_from_latest,
+            "items": items,
+        },
+    }
+
+
+@router.delete("/{movie_id}")
+async def delete_movie(movie_id: int, session: AsyncSession = Depends(get_db)):
+    movie = await session.get(Movie, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="movie not found")
+
+    await spider_service.cancel_tasks_for_movie(session, movie_id)
+    await session.execute(delete(Review).where(Review.movie_id == movie_id))
+    await session.execute(delete(Task).where(Task.movie_id == movie_id))
+    await session.execute(delete(Movie).where(Movie.id == movie_id))
+    await session.commit()
+    return {"code": 200, "message": "success", "data": {"movie_id": movie_id, "deleted": True}}

@@ -15,12 +15,18 @@ export async function fetchSpiderQrcode() {
   return response.data.data;
 }
 
-export async function fetchMovieReviews(movieId, page = 1, size = 50) {
-  const response = await apiClient.get(`/movies/${movieId}/reviews`, { params: { page, size } });
+export async function fetchMovieReviews(movieId, page = 1, size = 50, startFromLatest = 1) {
+  const response = await apiClient.get(`/movies/${movieId}/reviews`, {
+    params: { page, size, start_from_latest: startFromLatest }
+  });
+  return response.data.data;
+}
+
+export async function deleteMovie(movieId) {
+  const response = await apiClient.delete(`/movies/${movieId}`);
   return response.data.data;
 }
 
 export function buildSpiderEventStreamUrl(taskId) {
   return buildApiAbsoluteUrl(`/spider/tasks/${taskId}/events`);
 }
-

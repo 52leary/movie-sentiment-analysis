@@ -7,6 +7,8 @@ from app.db.session import AsyncSessionLocal
 from app.main import app
 from app.models.movie import Movie
 from app.models.review import Review
+from app.models.task import Task
+from app.services.spider_service import spider_service
 
 client = TestClient(app)
 
@@ -84,6 +86,11 @@ def test_reviews_endpoint_uses_real_database_rows():
     assert body["data"]["total"] == 2
     assert {item["content"] for item in body["data"]["items"]} == {"第一条评论", "第二条评论"}
 
+    start_response = client.get(f"/api/v1/movies/{movie_id}/reviews?page=1&size=1&start_from_latest=2")
+    start_body = start_response.json()
+    assert start_response.status_code == 200
+    assert start_body["data"]["items"][0]["content"] == "第一条评论"
+
 
 def test_task_events_endpoint_returns_sse_stream():
     create_response = client.post(
@@ -97,3 +104,92 @@ def test_task_events_endpoint_returns_sse_stream():
     assert response.status_code == 200
     assert "event: spider_update" in payload
     assert "qrcode" in payload or "cookie" in payload
+
+
+def test_delete_movie_cascades_reviews_and_tasks():
+    async def _seed():
+        async with AsyncSessionLocal() as session:
+            movie = Movie(
+                douban_id="1999999",
+                title="待删除电影",
+                poster_url="https://example.com/a.jpg",
+                rating=8.0,
+                review_count=1,
+                spider_status="idle",
+            )
+            session.add(movie)
+            await session.flush()
+            session.add(
+                Review(
+                    movie_id=movie.id,
+                    author="delete-user",
+                    content="to be removed",
+                    rating_stars=5,
+                )
+            )
+            session.add(
+                Task(
+                    task_uuid="delete-task-uuid",
+                    movie_id=movie.id,
+                    task_type="spider",
+                    status="success",
+                    target_url="https://movie.douban.com/subject/1999999/",
+                    fetch_count=20,
+                )
+            )
+            await session.commit()
+            return movie.id
+
+    movie_id = asyncio.run(_seed())
+
+    response = client.delete(f"/api/v1/movies/{movie_id}")
+    body = response.json()
+    assert response.status_code == 200
+    assert body["code"] == 200
+    assert body["data"]["movie_id"] == movie_id
+
+    list_response = client.get("/api/v1/movies?page=1&size=20")
+    list_body = list_response.json()
+    assert list_body["data"]["total"] == 0
+
+    reviews_response = client.get(f"/api/v1/movies/{movie_id}/reviews?page=1&size=20")
+    reviews_body = reviews_response.json()
+    assert reviews_body["data"]["total"] == 0
+
+
+def test_task_run_updates_movie_title_and_poster(monkeypatch):
+    create_response = client.post(
+        "/api/v1/spider/tasks",
+        json={"target_url": "https://movie.douban.com/subject/1292052/", "fetch_count": 20},
+    )
+    body = create_response.json()
+    task_id = body["data"]["task_id"]
+    movie_id = body["data"]["movie_id"]
+
+    async def fake_fetch_movie_profile(_: str):
+        return {
+            "title": "肖申克的救赎",
+            "poster_url": "https://img.example.com/poster.jpg",
+            "rating": 9.7,
+        }
+
+    async def fake_crawl_reviews(_: str, __: int):
+        return [
+            {
+                "author": "测试用户",
+                "content": "真实评论",
+                "rating_stars": 5,
+                "publish_time": "2020-01-01",
+            }
+        ]
+
+    monkeypatch.setattr(spider_service._engine, "fetch_movie_profile", fake_fetch_movie_profile)
+    monkeypatch.setattr(spider_service._engine, "crawl_reviews", fake_crawl_reviews)
+
+    asyncio.run(spider_service._run_task(task_id))
+
+    movies_response = client.get("/api/v1/movies?page=1&size=20")
+    movies_body = movies_response.json()
+    movie_item = next(item for item in movies_body["data"]["items"] if item["id"] == movie_id)
+    assert movie_item["title"] == "肖申克的救赎"
+    assert movie_item["poster_url"] == "https://img.example.com/poster.jpg"
