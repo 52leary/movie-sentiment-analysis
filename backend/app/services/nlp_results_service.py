@@ -26,7 +26,14 @@ def _decode_keywords(raw: str | None) -> list[str]:
 
 
 class NLPResultsService:
-    async def get_movie_results(self, session: AsyncSession, movie_id: int, limit: int = 50) -> dict:
+    async def get_movie_results(
+        self,
+        session: AsyncSession,
+        movie_id: int,
+        limit: int = 50,
+        polarity: str | None = None,
+        status: str | None = None,
+    ) -> dict:
         movie = await session.get(Movie, movie_id)
         if movie is None:
             raise NLPServiceError(404, "movie not found")
@@ -67,14 +74,16 @@ class NLPResultsService:
             .order_by(Task.created_at.desc(), Task.id.desc())
         )
 
-        reviews = list(
-            await session.scalars(
-                select(Review)
-                .where(Review.movie_id == movie_id)
-                .order_by(Review.nlp_analyzed_at.desc(), Review.id.desc())
-                .limit(limit)
-            )
+        review_query = (
+            select(Review)
+            .where(Review.movie_id == movie_id)
+            .order_by(Review.nlp_analyzed_at.desc(), Review.id.desc())
         )
+        if polarity:
+            review_query = review_query.where(Review.nlp_polarity == polarity)
+        if status:
+            review_query = review_query.where(Review.nlp_status == status)
+        reviews = list(await session.scalars(review_query.limit(limit)))
 
         return {
             "movie": {"movie_id": movie.id, "title": movie.title},

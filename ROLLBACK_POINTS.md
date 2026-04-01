@@ -9,8 +9,8 @@
 
 | 阶段 (Phase) | 描述 (Title) | Git Hash 或 快照 Tag | 重点数据库变更记录 | 状态 | 备注说明 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Phase 0** | 架构初定与契约下发定调 | `TBD` | 无 | ✅ 当前 | 文件初始化建立完毕。 |
-| **Phase 1** | 基础设施搭建与前端UI铺面 | `TBD` | Alembic 初始化、Models定义 | ⬜ 待抵达 | 需保证样式符合规范 |
-| **Phase 2** | 爬虫扫码脱壳验证与闭环采集 | `TBD` | `Movie` / `Review` 表灌入首批数据 | ⬜ 待抵达 | *高危* 验证Cookie挂载 |
+| **Phase 0** | 架构初定与契约下发定调 | `Phase_0_Done` | 无 | ✅ 完工 | 文件初始化建立完毕。 |
+| **Phase 1** | 基础设施搭建与前端UI铺面 | `Phase_1_Done` | Alembic 初始化、Models定义 | ✅ 完工 | 基建框架与静态页面验收通过 |
+| **Phase 2** | 爬虫扫码脱壳验证与闭环采集 | `Phase_2_Done` | `Movie` / `Review` 表灌入首批数据 | ✅ 当前 | 验证Cookie挂载合规，反爬脱壳成功 |
 | **Phase 3** | Celery 调度与 NLP 词云洗牌 | `TBD` | `Review.nlp_polarity` 字段被大面积更新 | ⬜ 待抵达 | - |
 | **Phase 4** | ECharts 图表数据连线联调 | `TBD` | 无结构变化，纯查询 | ⬜ 待抵达 | 完工版 |

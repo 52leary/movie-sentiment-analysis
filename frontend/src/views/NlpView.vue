@@ -42,6 +42,8 @@
       :result="selectedResult"
       :loading="resultLoading"
       :error="resultError"
+      :filters="resultsFilters"
+      @filter-change="handleResultsFilterChange"
     />
   </section>
 </template>
@@ -61,6 +63,10 @@ const selectedMovieId = ref(null);
 const resultLoading = ref(false);
 const resultError = ref("");
 const selectedResult = ref(null);
+const resultsFilters = reactive({
+  polarity: "",
+  status: ""
+});
 const summary = reactive({
   pendingReviews: 0,
   doneReviews: 0,
@@ -105,7 +111,11 @@ async function loadResults(movieId, { silent = false } = {}) {
   }
   resultError.value = "";
   try {
-    selectedResult.value = await fetchNlpMovieResults(movieId, { limit: 50 });
+    selectedResult.value = await fetchNlpMovieResults(movieId, {
+      limit: 50,
+      polarity: resultsFilters.polarity,
+      status: resultsFilters.status
+    });
   } catch {
     resultError.value = "拉取电影分析结果失败";
   } finally {
@@ -119,6 +129,14 @@ async function handleViewResults(movieId) {
   selectedMovieId.value = movieId;
   resultDrawerVisible.value = true;
   await loadResults(movieId);
+}
+
+async function handleResultsFilterChange(nextFilters) {
+  resultsFilters.polarity = nextFilters.polarity ?? "";
+  resultsFilters.status = nextFilters.status ?? "";
+  if (selectedMovieId.value) {
+    await loadResults(selectedMovieId.value);
+  }
 }
 
 async function handleStart(movieId) {

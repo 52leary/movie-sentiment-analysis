@@ -1,11 +1,11 @@
 # Phase 03 NLP 联调指南
 
-## 1. 启动依赖服务
+## 1. 启动基础服务
 
 在仓库根目录执行：
 
 ```bash
-docker compose up -d --build mysql redis backend frontend celery-worker
+docker compose up -d --build mysql redis backend frontend
 ```
 
 确认服务都已启动：
@@ -20,9 +20,26 @@ docker compose config --services
 - `redis`
 - `backend`
 - `frontend`
-- `celery-worker`
+- `celery-worker`（仅分析时按需启动）
 
-## 2. 训练领域情感模型
+## 2. 仅在分析时启动 NLP Worker
+
+```bash
+docker compose up -d --build celery-worker
+```
+
+分析完成后可停止：
+
+```bash
+docker compose stop celery-worker
+```
+
+说明：
+
+- Worker 不常驻，避免长期占用内存
+- 需要重新分析时再单独启动即可
+
+## 3. 训练领域情感模型
 
 训练链路为离线 CLI，不走前端页面。
 
@@ -38,7 +55,7 @@ trained sentiment model -> /app/runtime/nlp/snownlp/sentiment.marshal
 
 如果模型文件不存在，运行时仍会自动回退到原生 `SnowNLP + 纠偏词表`。
 
-## 3. 打开 NLP 调度页面
+## 4. 打开 NLP 调度页面
 
 - 前端地址：`http://localhost:5173/nlp`
 - 页面会自动每 5 秒轮询一次电影级进度
@@ -50,7 +67,7 @@ trained sentiment model -> /app/runtime/nlp/snownlp/sentiment.marshal
 - Worker 状态
 - 每部电影的总评论、已分析、处理中、待分析、失败数
 
-## 4. 启动一部电影的分析任务
+## 5. 启动一部电影的分析任务
 
 1. 进入 `/nlp`
 2. 在目标电影卡片上点击“启动分析”
@@ -62,7 +79,7 @@ POST /api/v1/nlp/movies/{movie_id}/analyze
 
 4. 若同一电影已经有运行中的 NLP 任务，接口会直接拦截，不会重复入列
 
-## 5. 观察任务进度
+## 6. 观察任务进度
 
 页面轮询接口：
 
@@ -77,7 +94,7 @@ PM 联调时重点看：
 - `处理中 / 待分析 / 失败` 是否变化
 - 同一电影重复点击时是否被阻止重复启动
 
-## 6. 观察 Celery Worker 日志
+## 7. 观察 Celery Worker 日志
 
 查看最近日志：
 
@@ -95,7 +112,7 @@ nlp_bias_corrected review_id=123 raw_score=0.1800 matched_terms=恐怖,血腥 ad
 
 这是本阶段要求的“纠偏铁证”。
 
-## 7. 常用排查命令
+## 8. 常用排查命令
 
 重新查看服务状态：
 
@@ -115,7 +132,7 @@ docker compose logs --tail=200 celery-worker
 docker compose exec -T backend python -m app.workers.nlp.train_sentiment
 ```
 
-## 8. 联调通过标准
+## 9. 联调通过标准
 
 - `/nlp` 页面能展示真实电影级进度
 - 能成功启动某部电影的分析任务

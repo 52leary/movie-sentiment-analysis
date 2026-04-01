@@ -8,14 +8,14 @@
   - ✅ 构建 `ARCHITECTURE.md` (解耦及拓扑定调)
   - ✅ 构建 `API_SPEC.md` (制定接口强契约)
   - ✅ 确定基于“环境先行、静态前端首发，然后再集成爬虫”的新基架构策略。
-- [ ] **Phase 1: 基础设施搭建与前端完整静态页面开发** 
-  - ⬜ 搭建后端 FastAPI + MySQL + SQLAlchemy 基础骨架与数据模型。
-  - ⬜ 搭建前端 Vue3 + Element Plus 工程环境。
-  - ⬜ 根据设计规范完成前端全部业务页面（`/login`, `/dashboard`, `/movies`, `/nlp`, `/reports`）的 UI 编写及路由挂载。（当前阶段后台无数据时，可大量采用 Mock 假数据铺设视图模板）。
-- [ ] **Phase 2: 电影管理模块开发与核心爬虫扫码采集闭环**
-  - ⬜ 基于 FastAPI 开发核心 `movies` 相关接口。
-  - ⬜ 集成 Playwright 引擎与 asyncio 并发架构，完成扫码登录（获取 Cookie持久化）以及豆瓣评论抓取。
-  - ⬜ 打通前后端：让前端 `/movies` 页面能真实请求接口、弹出二维码、并实时展示清洗落库的抓取进度。
+- [x] **Phase 1: 基础设施搭建与前端完整静态页面开发** 
+  - ✅ 搭建后端 FastAPI + MySQL + SQLAlchemy 基础骨架与数据模型。
+  - ✅ 搭建前端 Vue3 + Element Plus 工程环境。
+  - ✅ 根据设计规范完成前端全部业务页面（`/login`, `/dashboard`, `/movies`, `/nlp`, `/reports`）的 UI 编写及路由挂载。（当前阶段后台无数据时，可大量采用 Mock 假数据铺设视图模板）。
+- [x] **Phase 2: 电影管理模块开发与核心爬虫扫码采集闭环**
+  - ✅ 基于 FastAPI 开发核心 `movies` 相关接口。
+  - ✅ 集成 Playwright 引擎与 asyncio 并发架构，完成扫码登录（获取 Cookie持久化）以及豆瓣评论抓取。
+  - ✅ 打通前后端：让前端 `/movies` 页面能真实请求接口、弹出二维码、并实时展示清洗落库的抓取进度。
 - [ ] **Phase 3: 领域专属情感分析 (NLP) 调度开发** 
   - ⬜ 配置 Celery + Redis 异步调度机制。
   - ⬜ 载入 `Jieba` 辅助行业词典实现电影高频词抽取。

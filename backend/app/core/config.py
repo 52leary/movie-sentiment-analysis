@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     celery_broker_url: str = "redis://redis:6379/0"
     celery_result_backend: str = "redis://redis:6379/1"
+    nlp_analyzer_backend: str = "transformer"
+    nlp_transformer_model_name: str = "uer/roberta-base-finetuned-jd-binary-chinese"
+    nlp_transformer_batch_size: int = 16
+    nlp_transformer_device: str = "cpu"
+    nlp_low_confidence_threshold: float = 0.6
     nlp_model_path: str = "/app/runtime/nlp/snownlp/sentiment.marshal"
     nlp_keyword_top_n: int = 8
     nlp_default_batch_size: int = 100

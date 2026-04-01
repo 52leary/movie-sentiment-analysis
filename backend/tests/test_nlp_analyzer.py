@@ -1,4 +1,5 @@
 from app.workers.nlp.analyzers.snownlp_analyzer import SnowNLPSentimentAnalyzer
+from app.workers.nlp.analyzers.transformer_analyzer import TransformerSentimentAnalyzer
 from app.workers.nlp.keywords import KeywordExtractor
 from app.workers.nlp.train_sentiment import train_sentiment_model
 
@@ -111,3 +112,27 @@ def test_train_sentiment_model_promotes_snownlp_sharded_output(monkeypatch, tmp_
 
     assert model_path == output
     assert (tmp_path / "sentiment.marshal.3").exists()
+
+
+def test_transformer_analyzer_maps_pipeline_output(monkeypatch):
+    class FakePipeline:
+        def __call__(self, texts, batch_size):
+            assert texts == ["真的很好看"]
+            assert batch_size == 16
+            return [[
+                {"label": "positive", "score": 0.82},
+                {"label": "neutral", "score": 0.11},
+                {"label": "negative", "score": 0.07},
+            ]]
+
+    monkeypatch.setattr(
+        "app.workers.nlp.analyzers.transformer_analyzer.build_text_classification_pipeline",
+        lambda *args, **kwargs: FakePipeline(),
+    )
+
+    analyzer = TransformerSentimentAnalyzer(model_name="fake-model", device="cpu", batch_size=16)
+    result = analyzer.analyze("真的很好看")
+
+    assert result.raw_polarity == "POSITIVE"
+    assert result.raw_confidence == 0.82
+    assert result.raw_probs == {"POSITIVE": 0.82, "NEUTRAL": 0.11, "NEGATIVE": 0.07}

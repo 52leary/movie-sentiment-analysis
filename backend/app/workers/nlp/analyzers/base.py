@@ -11,6 +11,13 @@ class SentimentAnalysisResult:
     raw_score: float | None = None
 
 
+@dataclass(slots=True)
+class RawSentimentResult:
+    raw_polarity: str
+    raw_confidence: float
+    raw_probs: dict[str, float]
+
+
 class BaseSentimentAnalyzer(Protocol):
     def analyze(self, text: str) -> SentimentAnalysisResult:
         ...

@@ -6,11 +6,12 @@ from app.db.session import AsyncSessionLocal
 from app.models.movie import Movie
 from app.models.review import Review
 from app.models.task import Task
-from app.workers.nlp.analyzers.base import SentimentAnalysisResult
+from app.workers.nlp.analyzers.base import RawSentimentResult
+from app.workers.nlp.calibration import CalibrationResult
 from app.workers.nlp.tasks import process_movie_reviews, process_movie_reviews_task
 
 
-def test_process_movie_reviews_updates_rows_and_logs_bias(monkeypatch, caplog):
+def test_process_movie_reviews_persists_hybrid_metadata(monkeypatch, caplog):
     async def _seed() -> tuple[str, int, int, int]:
         async with AsyncSessionLocal() as session:
             movie = Movie(
@@ -71,17 +72,28 @@ def test_process_movie_reviews_updates_rows_and_logs_bias(monkeypatch, caplog):
             return task.task_uuid, movie.id, pending_review.id, untouched_review.id
 
     class FakeAnalyzer:
-        def analyze(self, text: str) -> SentimentAnalysisResult:
+        def analyze(self, text: str) -> RawSentimentResult:
             if "异常" in text:
                 raise RuntimeError("bad review")
-            return SentimentAnalysisResult(
-                score=0.72,
-                polarity="POSITIVE",
-                keywords=["运镜", "配乐"],
-                corrections=["恐怖", "血腥"] if "恐怖" in text else [],
+            return RawSentimentResult(
+                raw_polarity="NEUTRAL",
+                raw_confidence=0.52,
+                raw_probs={"POSITIVE": 0.18, "NEUTRAL": 0.52, "NEGATIVE": 0.30},
             )
 
-    monkeypatch.setattr("app.workers.nlp.tasks.build_sentiment_analyzer", lambda: FakeAnalyzer())
+    monkeypatch.setattr("app.workers.nlp.tasks.build_primary_analyzer", lambda: FakeAnalyzer())
+    monkeypatch.setattr("app.workers.nlp.tasks.extract_keywords", lambda text: ["运镜", "配乐"])
+    monkeypatch.setattr(
+        "app.workers.nlp.tasks.calibrate_sentiment",
+        lambda **kwargs: CalibrationResult(
+            final_label="NEGATIVE",
+            final_score=0.18,
+            confidence=0.91,
+            rule_hits=["negation:not_like", "rating:low"],
+            adjusted_probs={"POSITIVE": 0.18, "NEUTRAL": 0.21, "NEGATIVE": 0.61},
+        ),
+    )
+
     task_uuid, movie_id, pending_review_id, untouched_review_id = asyncio.run(_seed())
 
     with caplog.at_level(logging.INFO):
@@ -112,7 +124,11 @@ def test_process_movie_reviews_updates_rows_and_logs_bias(monkeypatch, caplog):
 
     assert processed is not None
     assert processed.nlp_status == "DONE"
-    assert processed.nlp_polarity == "POSITIVE"
+    assert processed.nlp_polarity == "NEGATIVE"
+    assert processed.nlp_score == 0.18
+    assert processed.nlp_confidence == 0.91
+    assert processed.nlp_model_version == "hybrid:transformer"
+    assert json.loads(processed.nlp_rule_hits) == ["negation:not_like", "rating:low"]
     assert json.loads(processed.nlp_keywords) == ["运镜", "配乐"]
     assert processed.nlp_analyzed_at is not None
 
@@ -127,7 +143,7 @@ def test_process_movie_reviews_updates_rows_and_logs_bias(monkeypatch, caplog):
     assert task.failed_reviews == 1
     assert task.started_at is not None
     assert task.finished_at is not None
-    assert "nlp_bias_corrected" in caplog.text
+    assert "nlp_hybrid_calibrated" in caplog.text
 
 
 def test_process_movie_reviews_can_reprocess_failed_rows(monkeypatch):
@@ -167,15 +183,25 @@ def test_process_movie_reviews_can_reprocess_failed_rows(monkeypatch):
             return task.task_uuid, movie.id, review.id
 
     class FakeAnalyzer:
-        def analyze(self, text: str) -> SentimentAnalysisResult:
-            return SentimentAnalysisResult(
-                score=0.66,
-                polarity="POSITIVE",
-                keywords=["配乐"],
-                corrections=[],
+        def analyze(self, text: str) -> RawSentimentResult:
+            return RawSentimentResult(
+                raw_polarity="POSITIVE",
+                raw_confidence=0.88,
+                raw_probs={"POSITIVE": 0.88, "NEUTRAL": 0.08, "NEGATIVE": 0.04},
             )
 
-    monkeypatch.setattr("app.workers.nlp.tasks.build_sentiment_analyzer", lambda: FakeAnalyzer())
+    monkeypatch.setattr("app.workers.nlp.tasks.build_primary_analyzer", lambda: FakeAnalyzer())
+    monkeypatch.setattr("app.workers.nlp.tasks.extract_keywords", lambda text: ["配乐"])
+    monkeypatch.setattr(
+        "app.workers.nlp.tasks.calibrate_sentiment",
+        lambda **kwargs: CalibrationResult(
+            final_label="POSITIVE",
+            final_score=0.88,
+            confidence=0.88,
+            rule_hits=["rating:high"],
+            adjusted_probs={"POSITIVE": 0.88, "NEUTRAL": 0.08, "NEGATIVE": 0.04},
+        ),
+    )
     task_uuid, movie_id, review_id = asyncio.run(_seed())
 
     asyncio.run(

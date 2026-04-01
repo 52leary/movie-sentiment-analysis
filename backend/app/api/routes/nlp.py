@@ -47,10 +47,18 @@ async def movie_progress(session: AsyncSession = Depends(get_db)):
 async def movie_results(
     movie_id: int,
     limit: int = Query(default=50, ge=1, le=100),
+    polarity: str | None = Query(default=None),
+    status: str | None = Query(default=None),
     session: AsyncSession = Depends(get_db),
 ):
     try:
-        data = await nlp_results_service.get_movie_results(session, movie_id, limit=limit)
+        data = await nlp_results_service.get_movie_results(
+            session,
+            movie_id,
+            limit=limit,
+            polarity=polarity,
+            status=status,
+        )
     except NLPServiceError as exc:
         return _error_response(exc.status_code, exc.message)
     return {"code": 200, "message": "success", "data": data}

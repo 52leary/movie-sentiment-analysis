@@ -32,6 +32,27 @@
         </article>
       </div>
 
+      <div class="filters-row">
+        <div class="filter-group">
+          <span>情绪筛选</span>
+          <el-radio-group :model-value="filters.polarity" @change="handlePolarityChange">
+            <el-radio-button label="">全部</el-radio-button>
+            <el-radio-button label="POSITIVE">正向</el-radio-button>
+            <el-radio-button label="NEUTRAL">中性</el-radio-button>
+            <el-radio-button label="NEGATIVE">消极</el-radio-button>
+          </el-radio-group>
+        </div>
+        <div class="filter-group">
+          <span>状态筛选</span>
+          <el-radio-group :model-value="filters.status" @change="handleStatusChange">
+            <el-radio-button label="">全部</el-radio-button>
+            <el-radio-button label="DONE">已完成</el-radio-button>
+            <el-radio-button label="FAILED">失败</el-radio-button>
+            <el-radio-button label="PROCESSING">处理中</el-radio-button>
+          </el-radio-group>
+        </div>
+      </div>
+
       <el-table :data="result.reviews || []" stripe class="reviews-table">
         <el-table-column prop="author" label="作者" width="120" />
         <el-table-column prop="rating_stars" label="星级" width="80" />
@@ -60,10 +81,14 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   result: { type: Object, default: null },
   loading: { type: Boolean, default: false },
-  error: { type: String, default: "" }
+  error: { type: String, default: "" },
+  filters: {
+    type: Object,
+    default: () => ({ polarity: "", status: "" })
+  }
 });
 
-defineEmits(["update:modelValue"]);
+const emit = defineEmits(["update:modelValue", "filter-change"]);
 
 const currentJobStatus = computed(() => props.result?.summary?.current_job_status || "IDLE");
 const isRunning = computed(() => currentJobStatus.value === "STARTED");
@@ -102,6 +127,20 @@ function formatKeywords(keywords) {
     return "-";
   }
   return keywords.join(" / ");
+}
+
+function handlePolarityChange(value) {
+  emit("filter-change", {
+    polarity: value ?? "",
+    status: props.filters.status ?? ""
+  });
+}
+
+function handleStatusChange(value) {
+  emit("filter-change", {
+    polarity: props.filters.polarity ?? "",
+    status: value ?? ""
+  });
 }
 </script>
 
@@ -157,6 +196,21 @@ h2 {
 
 .reviews-table {
   width: 100%;
+}
+
+.filters-row {
+  display: grid;
+  gap: 10px;
+}
+
+.filter-group {
+  display: grid;
+  gap: 8px;
+}
+
+.filter-group span {
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .drawer-state {

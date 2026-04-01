@@ -9,6 +9,9 @@ REVIEW_COLUMN_SQL: tuple[tuple[str, str], ...] = (
     ("nlp_keywords", "ALTER TABLE reviews ADD COLUMN nlp_keywords TEXT NULL"),
     ("nlp_error_message", "ALTER TABLE reviews ADD COLUMN nlp_error_message TEXT NULL"),
     ("nlp_analyzed_at", "ALTER TABLE reviews ADD COLUMN nlp_analyzed_at DATETIME NULL"),
+    ("nlp_confidence", "ALTER TABLE reviews ADD COLUMN nlp_confidence FLOAT NULL"),
+    ("nlp_model_version", "ALTER TABLE reviews ADD COLUMN nlp_model_version VARCHAR(255) NULL"),
+    ("nlp_rule_hits", "ALTER TABLE reviews ADD COLUMN nlp_rule_hits TEXT NULL"),
 )
 
 TASK_COLUMN_SQL: tuple[tuple[str, str], ...] = (

@@ -292,3 +292,67 @@ def test_movie_results_endpoint_returns_404_when_movie_missing():
     assert body["code"] == 404
     assert body["message"] == "movie not found"
     assert body["data"] is None
+
+
+def test_movie_results_endpoint_filters_by_polarity_and_status():
+    async def _seed() -> int:
+        async with AsyncSessionLocal() as session:
+            movie = Movie(
+                douban_id="4000011",
+                title="筛选电影",
+                poster_url=None,
+                rating=7.9,
+                review_count=3,
+                spider_status="idle",
+            )
+            session.add(movie)
+            await session.flush()
+            session.add_all(
+                [
+                    Review(
+                        movie_id=movie.id,
+                        author="A",
+                        content="负向完成",
+                        rating_stars=1,
+                        nlp_status="DONE",
+                        nlp_polarity="NEGATIVE",
+                        nlp_score=0.1,
+                        nlp_analyzed_at=datetime(2026, 4, 1, 12, 0, 0),
+                    ),
+                    Review(
+                        movie_id=movie.id,
+                        author="B",
+                        content="负向处理中",
+                        rating_stars=2,
+                        nlp_status="PROCESSING",
+                        nlp_polarity="NEGATIVE",
+                        nlp_score=0.2,
+                    ),
+                    Review(
+                        movie_id=movie.id,
+                        author="C",
+                        content="正向完成",
+                        rating_stars=5,
+                        nlp_status="DONE",
+                        nlp_polarity="POSITIVE",
+                        nlp_score=0.9,
+                        nlp_analyzed_at=datetime(2026, 4, 1, 11, 0, 0),
+                    ),
+                ]
+            )
+            await session.commit()
+            return movie.id
+
+    movie_id = asyncio.run(_seed())
+
+    response = client.get(
+        f"/api/v1/nlp/movies/{movie_id}/results?limit=10&polarity=NEGATIVE&status=DONE"
+    )
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["code"] == 200
+    assert len(body["data"]["reviews"]) == 1
+    assert body["data"]["reviews"][0]["author"] == "A"
+    assert body["data"]["reviews"][0]["nlp_polarity"] == "NEGATIVE"
+    assert body["data"]["reviews"][0]["nlp_status"] == "DONE"

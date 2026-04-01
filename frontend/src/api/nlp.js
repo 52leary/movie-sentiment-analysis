@@ -16,9 +16,20 @@ export async function startMovieAnalysis(
   return response.data.data;
 }
 
-export async function fetchNlpMovieResults(movieId, { limit = 50 } = {}) {
+export async function fetchNlpMovieResults(
+  movieId,
+  { limit = 50, polarity = "", status = "" } = {}
+) {
+  const params = { limit };
+  if (polarity) {
+    params.polarity = polarity;
+  }
+  if (status) {
+    params.status = status;
+  }
+
   const response = await apiClient.get(`/nlp/movies/${movieId}/results`, {
-    params: { limit }
+    params
   });
   return response.data.data;
 }

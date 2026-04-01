@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => ({
   default: {
@@ -11,6 +11,10 @@ import apiClient from "@/api/client";
 import { fetchNlpMovieProgress, fetchNlpMovieResults, startMovieAnalysis } from "@/api/nlp";
 
 describe("nlp api helpers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("fetches grouped movie progress", async () => {
     apiClient.get.mockResolvedValueOnce({ data: { data: { items: [] } } });
 
@@ -43,5 +47,15 @@ describe("nlp api helpers", () => {
       params: { limit: 20 }
     });
     expect(result.movie.movie_id).toBe(6);
+  });
+
+  it("requests filtered movie results", async () => {
+    apiClient.get.mockResolvedValueOnce({ data: { data: { reviews: [] } } });
+
+    await fetchNlpMovieResults(3, { limit: 20, polarity: "NEGATIVE", status: "DONE" });
+
+    expect(apiClient.get).toHaveBeenCalledWith("/nlp/movies/3/results", {
+      params: { limit: 20, polarity: "NEGATIVE", status: "DONE" }
+    });
   });
 });

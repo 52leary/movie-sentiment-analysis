@@ -100,7 +100,11 @@ describe("nlp view", () => {
     await wrapper.find(".view-btn").trigger("click");
     await flushPromises();
 
-    expect(fetchNlpMovieResults).toHaveBeenCalledWith(1, { limit: 50 });
+    expect(fetchNlpMovieResults).toHaveBeenCalledWith(1, {
+      limit: 50,
+      polarity: "",
+      status: ""
+    });
     wrapper.unmount();
   });
 
@@ -141,6 +145,50 @@ describe("nlp view", () => {
     await flushPromises();
 
     expect(fetchNlpMovieResults).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
+  it("reloads filtered movie results when the drawer filter changes", async () => {
+    fetchNlpMovieProgress.mockResolvedValue({
+      summary: { pending_reviews: 0, done_reviews: 20, worker_status: "idle" },
+      items: [
+        {
+          movie_id: 1,
+          title: "测试电影",
+          total_reviews: 10,
+          done_reviews: 10,
+          processing_reviews: 0,
+          failed_reviews: 0,
+          progress_percent: 100,
+          current_job_status: "SUCCESS"
+        }
+      ]
+    });
+    fetchNlpMovieResults
+      .mockResolvedValueOnce({
+        movie: { movie_id: 1, title: "测试电影" },
+        summary: { current_job_status: "SUCCESS", done_reviews: 10 },
+        reviews: []
+      })
+      .mockResolvedValueOnce({
+        movie: { movie_id: 1, title: "测试电影" },
+        summary: { current_job_status: "SUCCESS", done_reviews: 10 },
+        reviews: []
+      });
+
+    const wrapper = shallowMount(NlpView, { global: { stubs } });
+    await flushPromises();
+    await wrapper.find(".view-btn").trigger("click");
+    await flushPromises();
+
+    await wrapper.vm.handleResultsFilterChange({ polarity: "NEGATIVE", status: "DONE" });
+    await flushPromises();
+
+    expect(fetchNlpMovieResults).toHaveBeenLastCalledWith(1, {
+      limit: 50,
+      polarity: "NEGATIVE",
+      status: "DONE"
+    });
     wrapper.unmount();
   });
 });
