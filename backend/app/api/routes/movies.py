@@ -47,7 +47,7 @@ async def list_reviews(
     offset = (page - 1) * size
     total = await session.scalar(select(func.count(Review.id)).where(Review.movie_id == movie_id))
     rows = await session.scalars(
-        select(Review).where(Review.movie_id == movie_id).order_by(Review.id.asc()).offset(offset).limit(size)
+        select(Review).where(Review.movie_id == movie_id).order_by(Review.id.desc()).offset(offset).limit(size)
     )
     items = [
         {

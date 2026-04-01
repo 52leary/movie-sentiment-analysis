@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -180,6 +180,17 @@ class SpiderService:
     async def _write_reviews(
         self, session: AsyncSession, movie: Movie, rows: list[dict[str, Any]]
     ) -> int:
+        if not rows:
+            raise RuntimeError("未抓取到真实评论，请检查链接、网络或扫码授权状态。")
+
+        await session.execute(
+            delete(Review).where(
+                Review.movie_id == movie.id,
+                Review.author.like("豆瓣用户%"),
+                Review.content.like("影片 % 模拟评论 %"),
+            )
+        )
+
         for row in rows:
             publish_time = row.get("publish_time")
             publish_date = None

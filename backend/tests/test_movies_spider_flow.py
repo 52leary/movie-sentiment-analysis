@@ -82,7 +82,7 @@ def test_reviews_endpoint_uses_real_database_rows():
     assert response.status_code == 200
     assert body["code"] == 200
     assert body["data"]["total"] == 2
-    assert body["data"]["items"][0]["content"] == "第一条评论"
+    assert {item["content"] for item in body["data"]["items"]} == {"第一条评论", "第二条评论"}
 
 
 def test_task_events_endpoint_returns_sse_stream():

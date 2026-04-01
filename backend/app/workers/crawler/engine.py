@@ -1,8 +1,10 @@
 import asyncio
 import base64
 from io import BytesIO
+import json
 import math
 import os
+from pathlib import Path
 import random
 import re
 from dataclasses import dataclass
@@ -27,6 +29,8 @@ except ImportError:  # pragma: no cover
 
 
 DOUBAN_SUBJECT_REGEX = re.compile(r"subject/(?P<douban_id>\d+)")
+RATING_STAR_REGEX = re.compile(r"allstar(?P<score>\d{2})")
+DATE_REGEX = re.compile(r"(?P<date>\d{4}-\d{2}-\d{2})")
 
 
 class CrawlerBlockedError(Exception):
@@ -80,11 +84,27 @@ class DoubanCrawlerEngine:
         self.config = config or CrawlConfig()
 
     async def crawl_reviews(self, target_url: str, fetch_count: int) -> list[dict[str, Any]]:
-        use_playwright = os.getenv("CRAWLER_USE_PLAYWRIGHT", "false").lower() == "true"
-        if use_playwright and async_playwright is not None:
-            rows = await self._crawl_with_playwright(target_url, fetch_count)
-            return self._clean_reviews(rows)[:fetch_count]
+        use_playwright = os.getenv("CRAWLER_USE_PLAYWRIGHT", "true").lower() == "true"
+        allow_simulated = os.getenv("CRAWLER_ALLOW_SIMULATED", "false").lower() == "true"
 
+        if use_playwright:
+            if async_playwright is None:
+                if not allow_simulated:
+                    raise RuntimeError("Playwright 未安装，无法执行真实评论抓取。")
+            else:
+                try:
+                    rows = await self._crawl_with_playwright(target_url, fetch_count)
+                    cleaned = self._clean_reviews(rows)
+                    if cleaned:
+                        return cleaned[:fetch_count]
+                except Exception as exc:
+                    if not allow_simulated:
+                        raise RuntimeError(f"真实抓取失败: {exc}") from exc
+
+        if not allow_simulated:
+            raise RuntimeError("当前环境禁止模拟评论，且真实抓取未成功。")
+
+        # Explicit fallback mode for local offline troubleshooting only.
         max_pages = max(1, math.ceil(fetch_count / self.config.page_size))
         try:
             items = await self._crawl_with_concurrency(target_url, max_pages, self.config.max_concurrency)
@@ -99,23 +119,167 @@ class DoubanCrawlerEngine:
         return cleaned[:fetch_count]
 
     async def _crawl_with_playwright(self, target_url: str, fetch_count: int) -> list[dict[str, Any]]:
-        """
-        Playwright path is kept lightweight for this phase:
-        - it validates browser startup/cookie-capable context;
-        - review extraction still falls back to simulated page data to keep CI deterministic.
-        """
+        page_urls = self._build_comment_page_urls(target_url=target_url, fetch_count=fetch_count)
+        try:
+            return await self._crawl_with_playwright_concurrency(page_urls, self.config.max_concurrency)
+        except CrawlerBlockedError:
+            await asyncio.sleep(random.uniform(1.4, 2.1))
+            return await self._crawl_with_playwright_concurrency(
+                page_urls,
+                self.config.blocked_retry_concurrency,
+            )
+
+    async def _crawl_with_playwright_concurrency(
+        self,
+        page_urls: list[str],
+        concurrency: int,
+    ) -> list[dict[str, Any]]:
+        if async_playwright is None:
+            raise RuntimeError("Playwright runtime 不可用。")
+
+        launch_args = ["--disable-blink-features=AutomationControlled"]
+        if os.getenv("PLAYWRIGHT_DOCKER_ARGS", "true").lower() == "true":
+            launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
+        headless = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() == "true"
+
         async with async_playwright() as pw:
-            browser = await pw.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
-            context = await browser.new_context()
-            page = await context.new_page()
-            await page.goto(target_url, wait_until="domcontentloaded")
-            await self._simulate_human_wait()
+            browser = await pw.chromium.launch(headless=headless, args=launch_args)
+            context = await browser.new_context(
+                locale="zh-CN",
+                user_agent=self._random_user_agent(),
+                viewport={"width": 1366, "height": 900},
+            )
+            await self._load_cookies(context)
+            semaphore = asyncio.Semaphore(max(1, concurrency))
+            tasks = [
+                asyncio.create_task(self._crawl_real_page(context=context, page_url=url, semaphore=semaphore))
+                for url in page_urls
+            ]
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            await context.close()
             await browser.close()
-        return await self._crawl_with_concurrency(
-            target_url=target_url,
-            max_pages=max(1, math.ceil(fetch_count / self.config.page_size)),
-            concurrency=self.config.max_concurrency,
+
+        all_rows: list[dict[str, Any]] = []
+        blocked_count = 0
+        for item in results:
+            if isinstance(item, CrawlerBlockedError):
+                blocked_count += 1
+                continue
+            if isinstance(item, Exception):
+                continue
+            all_rows.extend(item)
+
+        if blocked_count == len(results) and blocked_count > 0:
+            raise CrawlerBlockedError("评论页全部被风控拦截")
+        return all_rows
+
+    async def _crawl_real_page(self, context: Any, page_url: str, semaphore: asyncio.Semaphore) -> list[dict[str, Any]]:
+        async with semaphore:
+            page = await context.new_page()
+            try:
+                response = await page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
+                status_code = response.status if response is not None else 200
+                if status_code in {403, 429}:
+                    raise CrawlerBlockedError(f"评论页请求被拒绝: {status_code}")
+
+                await self._simulate_human_scroll(page)
+                await self._simulate_human_wait()
+                await page.wait_for_selector("div.comment-item", timeout=15000)
+
+                rows = await page.eval_on_selector_all(
+                    "div.comment-item",
+                    """
+                    (nodes) => nodes.map((node) => {
+                      const author = node.querySelector(".comment-info a")?.textContent?.trim() || "";
+                      const content =
+                        node.querySelector(".comment p span.short")?.textContent?.trim() ||
+                        node.querySelector(".comment p span")?.textContent?.trim() ||
+                        "";
+                      const ratingClass = Array.from(node.querySelectorAll(".comment-info span"))
+                        .map((it) => it.className || "")
+                        .find((cls) => cls.includes("allstar")) || "";
+                      const publishTimeNode = node.querySelector(".comment-info .comment-time");
+                      const publishTime = publishTimeNode?.getAttribute("title") || publishTimeNode?.textContent || "";
+                      return { author, content, rating_class: ratingClass, publish_time: publishTime };
+                    })
+                    """,
+                )
+
+                normalized = [self._normalize_review_row(row) for row in rows]
+                return [row for row in normalized if row is not None]
+            finally:
+                await page.close()
+
+    def _normalize_review_row(self, row: dict[str, Any]) -> dict[str, Any] | None:
+        author = str(row.get("author", "")).strip()
+        content = str(row.get("content", "")).strip()
+        if not author or not content:
+            return None
+        publish_time = self._normalize_publish_date(str(row.get("publish_time", "")))
+        return {
+            "author": author,
+            "content": content,
+            "rating_stars": self._extract_rating_stars(str(row.get("rating_class", ""))),
+            "publish_time": publish_time,
+        }
+
+    def _extract_rating_stars(self, class_name: str) -> int | None:
+        matched = RATING_STAR_REGEX.search(class_name)
+        if not matched:
+            return None
+        return int(matched.group("score")) // 10
+
+    def _normalize_publish_date(self, value: str) -> str:
+        matched = DATE_REGEX.search(value)
+        if matched:
+            return matched.group("date")
+        return datetime.now(tz=UTC).date().isoformat()
+
+    def _build_comment_page_urls(self, target_url: str, fetch_count: int) -> list[str]:
+        douban_id = parse_douban_id(target_url)
+        if not douban_id:
+            raise ValueError("无法从目标链接中识别豆瓣电影 ID")
+        pages = max(1, math.ceil(fetch_count / self.config.page_size))
+        return [
+            f"https://movie.douban.com/subject/{douban_id}/comments?start={(page - 1) * self.config.page_size}&limit={self.config.page_size}&status=P&sort=new_score"
+            for page in range(1, pages + 1)
+        ]
+
+    async def _simulate_human_scroll(self, page: Any) -> None:
+        await page.evaluate(
+            """
+            async () => {
+              const target = Math.floor(window.innerHeight * (1.2 + Math.random() * 1.8));
+              let moved = 0;
+              while (moved < target) {
+                const step = 90 + Math.random() * 220;
+                window.scrollBy(0, step);
+                moved += step;
+                await new Promise((resolve) => setTimeout(resolve, 80 + Math.random() * 220));
+              }
+            }
+            """
         )
+
+    async def _load_cookies(self, context: Any) -> None:
+        cookie_file = Path(os.getenv("CRAWLER_COOKIE_FILE", "/app/runtime/crawler_cookie.json"))
+        if not cookie_file.exists():
+            return
+        try:
+            payload = json.loads(cookie_file.read_text(encoding="utf-8"))
+        except Exception:
+            return
+        cookies = payload.get("cookies") if isinstance(payload, dict) else None
+        if isinstance(cookies, list) and cookies:
+            await context.add_cookies(cookies)
+
+    def _random_user_agent(self) -> str:
+        candidates = [
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_5_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+        ]
+        return random.choice(candidates)
 
     async def _crawl_with_concurrency(
         self,
@@ -161,10 +325,16 @@ class DoubanCrawlerEngine:
         await asyncio.sleep(random.uniform(self.config.min_sleep_seconds, self.config.max_sleep_seconds))
 
     def _clean_reviews(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not rows:
+            return []
+
         if pd is None:
             return self._clean_reviews_without_pandas(rows)
 
         frame = pd.DataFrame(rows)
+        required_cols = {"author", "content", "publish_time"}
+        if not required_cols.issubset(set(frame.columns)):
+            return []
         frame["content"] = frame["content"].astype(str).str.strip()
         frame = frame.drop_duplicates(subset=["author", "content"], keep="first")
         frame = frame[frame["content"] != ""]
