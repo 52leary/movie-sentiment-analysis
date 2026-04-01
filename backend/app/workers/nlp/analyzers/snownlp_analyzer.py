@@ -25,7 +25,8 @@ class SnowNLPSentimentAnalyzer:
 
     def _load_model(self) -> str:
         model_candidate = resolve_runtime_path(self.model_path)
-        if model_candidate.exists():
+        python3_candidate = model_candidate.with_name(f"{model_candidate.name}.3")
+        if model_candidate.exists() or python3_candidate.exists():
             sentiment.load(str(model_candidate))
             return "domain"
         return "builtin"

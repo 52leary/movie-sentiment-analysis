@@ -7,7 +7,7 @@ from app.models.movie import Movie
 from app.models.review import Review
 from app.models.task import Task
 from app.workers.nlp.analyzers.base import SentimentAnalysisResult
-from app.workers.nlp.tasks import process_movie_reviews
+from app.workers.nlp.tasks import process_movie_reviews, process_movie_reviews_task
 
 
 def test_process_movie_reviews_updates_rows_and_logs_bias(monkeypatch, caplog):
@@ -195,3 +195,31 @@ def test_process_movie_reviews_can_reprocess_failed_rows(monkeypatch):
     assert review is not None
     assert review.nlp_status == "DONE"
     assert review.nlp_error_message is None
+
+
+def test_process_movie_reviews_task_uses_task_local_session_factory(monkeypatch):
+    events = []
+
+    class FakeEngine:
+        async def dispose(self):
+            events.append("disposed")
+
+    monkeypatch.setattr(
+        "app.workers.nlp.tasks.create_async_engine",
+        lambda *args, **kwargs: FakeEngine(),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "app.workers.nlp.tasks.async_sessionmaker",
+        lambda engine, expire_on_commit=False: "task-session-factory",
+        raising=False,
+    )
+
+    async def fake_process(task_uuid, movie_id, batch_size, reprocess_failed, session_factory=None):
+        events.append(session_factory)
+
+    monkeypatch.setattr("app.workers.nlp.tasks.process_movie_reviews", fake_process)
+
+    process_movie_reviews_task("job-local-engine", 7, 20, False)
+
+    assert events == ["task-session-factory", "disposed"]

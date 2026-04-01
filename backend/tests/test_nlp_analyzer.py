@@ -1,5 +1,6 @@
 from app.workers.nlp.analyzers.snownlp_analyzer import SnowNLPSentimentAnalyzer
 from app.workers.nlp.keywords import KeywordExtractor
+from app.workers.nlp.train_sentiment import train_sentiment_model
 
 
 def test_keyword_extractor_keeps_movie_terms(tmp_path):
@@ -61,3 +62,52 @@ def test_analyzer_corrects_horror_praise_terms(monkeypatch, tmp_path):
     assert "恐怖" in result.corrections
     assert result.score > 0.18
     assert result.polarity in {"NEUTRAL", "POSITIVE"}
+
+
+def test_analyzer_loads_domain_model_with_python3_suffix(monkeypatch, tmp_path):
+    model_path = tmp_path / "sentiment.marshal"
+    python3_model = tmp_path / "sentiment.marshal.3"
+    python3_model.write_text("model", encoding="utf-8")
+
+    loaded_paths = []
+
+    monkeypatch.setattr(
+        "app.workers.nlp.analyzers.snownlp_analyzer.sentiment.load",
+        lambda path: loaded_paths.append(path),
+    )
+
+    analyzer = SnowNLPSentimentAnalyzer(
+        model_path=str(model_path),
+        dictionary_path=None,
+        top_k=5,
+        positive_threshold=0.65,
+        neutral_threshold=0.4,
+    )
+
+    assert analyzer.model_source == "domain"
+    assert loaded_paths == [str(model_path)]
+
+
+def test_train_sentiment_model_promotes_snownlp_sharded_output(monkeypatch, tmp_path):
+    positive = tmp_path / "positive.txt"
+    negative = tmp_path / "negative.txt"
+    positive.write_text("好看\n", encoding="utf-8")
+    negative.write_text("难看\n", encoding="utf-8")
+    output = tmp_path / "sentiment.marshal"
+
+    monkeypatch.setattr("app.workers.nlp.train_sentiment.sentiment.train", lambda *args: None)
+
+    def fake_save(path: str) -> None:
+        sharded_path = tmp_path / "sentiment.marshal.tmp.3"
+        sharded_path.write_text("model", encoding="utf-8")
+
+    monkeypatch.setattr("app.workers.nlp.train_sentiment.sentiment.save", fake_save)
+
+    model_path = train_sentiment_model(
+        positive_path=positive,
+        negative_path=negative,
+        output_path=output,
+    )
+
+    assert model_path == output
+    assert (tmp_path / "sentiment.marshal.3").exists()

@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 from app.db.session import AsyncSessionLocal
@@ -37,8 +38,9 @@ async def process_movie_reviews(
     movie_id: int,
     batch_size: int,
     reprocess_failed: bool,
+    session_factory=AsyncSessionLocal,
 ) -> None:
-    async with AsyncSessionLocal() as session:
+    async with session_factory() as session:
         task = await session.scalar(select(Task).where(Task.task_uuid == task_uuid))
         if task is None:
             return
@@ -129,4 +131,18 @@ def process_movie_reviews_task(
     batch_size: int,
     reprocess_failed: bool = False,
 ) -> None:
-    asyncio.run(process_movie_reviews(task_uuid, movie_id, batch_size, reprocess_failed))
+    async def _runner() -> None:
+        task_engine = create_async_engine(settings.database_url, echo=False, future=True)
+        session_factory = async_sessionmaker(task_engine, expire_on_commit=False)
+        try:
+            await process_movie_reviews(
+                task_uuid,
+                movie_id,
+                batch_size,
+                reprocess_failed,
+                session_factory=session_factory,
+            )
+        finally:
+            await task_engine.dispose()
+
+    asyncio.run(_runner())

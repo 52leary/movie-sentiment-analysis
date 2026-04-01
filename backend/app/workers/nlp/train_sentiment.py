@@ -45,7 +45,15 @@ def train_sentiment_model(
 
     sentiment.train(str(negative_clean), str(positive_clean))
     sentiment.save(str(temp_model))
-    temp_model.replace(model_file)
+    produced_model = next(
+        (candidate for candidate in sorted(temp_dir.glob(f"{temp_model.name}*")) if candidate.is_file()),
+        None,
+    )
+    if produced_model is None:
+        raise FileNotFoundError(f"trained model file missing under {temp_dir}")
+
+    final_model = model_file.with_name(f"{model_file.name}.3")
+    produced_model.replace(final_model)
     return model_file
 
 
