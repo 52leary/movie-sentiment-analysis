@@ -16,6 +16,11 @@ class Task(Base):
     status: Mapped[str] = mapped_column(String(32), default="pending")
     target_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     fetch_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    queued_reviews: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    processed_reviews: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    failed_reviews: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(
