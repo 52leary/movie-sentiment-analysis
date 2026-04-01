@@ -3,6 +3,7 @@ import { shallowMount } from "@vue/test-utils";
 import DashboardView from "@/views/DashboardView.vue";
 import LoginView from "@/views/LoginView.vue";
 import MoviesView from "@/views/MoviesView.vue";
+import NlpView from "@/views/NlpView.vue";
 
 const elementStubs = {
   "el-form": { template: "<form><slot /></form>" },
@@ -13,7 +14,9 @@ const elementStubs = {
   "el-drawer": { template: "<div><slot /></div>" },
   "el-slider": { template: "<div />" },
   "el-tag": { template: "<span><slot /></span>" },
-  "el-icon": { template: "<i><slot /></i>" }
+  "el-icon": { template: "<i><slot /></i>" },
+  "el-progress": { template: "<div />" },
+  NlpMovieProgressCard: { template: "<div>NLP Card</div>" }
 };
 
 const moviesGlobalConfig = {
@@ -34,7 +37,7 @@ const dashboardGlobalConfig = {
   }
 };
 
-describe("phase 01 views", () => {
+describe("phase views", () => {
   it("renders the login action", () => {
     const wrapper = shallowMount(LoginView, { global: { stubs: elementStubs } });
     expect(wrapper.text()).toContain("立即登录");
@@ -50,5 +53,10 @@ describe("phase 01 views", () => {
     const wrapper = shallowMount(MoviesView, { global: moviesGlobalConfig });
     expect(wrapper.text()).toContain("新建爬取任务");
     expect(wrapper.text()).toContain("人工扫码验证");
+  });
+
+  it("renders the nlp page title", () => {
+    const wrapper = shallowMount(NlpView, { global: { stubs: elementStubs } });
+    expect(wrapper.text()).toContain("NLP 调度中心");
   });
 });

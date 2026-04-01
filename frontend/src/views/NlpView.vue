@@ -5,32 +5,103 @@
       <div class="row">
         <article class="stat-item">
           <p>待分析文本</p>
-          <strong>7,210</strong>
+          <strong>{{ summary.pendingReviews }}</strong>
         </article>
         <article class="stat-item">
           <p>已分析文本</p>
-          <strong>38,000</strong>
+          <strong>{{ summary.doneReviews }}</strong>
         </article>
         <article class="stat-item">
           <p>Worker 状态</p>
-          <strong>idle</strong>
+          <strong>{{ summary.workerStatus }}</strong>
         </article>
       </div>
-      <section class="controls">
-        <el-progress :percentage="72" color="#20C997" :stroke-width="14" />
-        <div class="btns">
-          <el-button type="primary" size="large">启动 Celery 分析</el-button>
-          <el-button size="large">定制领域词典</el-button>
-        </div>
+
+      <section class="hint-bar">
+        <p>面向电影级任务调度，启动后每 5 秒自动轮询进度。</p>
+      </section>
+
+      <section v-if="items.length" class="movie-list">
+        <NlpMovieProgressCard
+          v-for="item in items"
+          :key="item.movie_id"
+          :item="item"
+          :busy-movie-id="busyMovieId"
+          @start="handleStart"
+        />
+      </section>
+
+      <section v-else class="empty-state">
+        <p>当前还没有可展示的电影进度数据。</p>
       </section>
     </article>
   </section>
 </template>
 
+<script setup>
+import { ElMessage } from "element-plus";
+import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
+
+import { fetchNlpMovieProgress, startMovieAnalysis } from "@/api/nlp";
+import NlpMovieProgressCard from "@/components/nlp/NlpMovieProgressCard.vue";
+
+const items = ref([]);
+const busyMovieId = ref(null);
+const summary = reactive({
+  pendingReviews: 0,
+  doneReviews: 0,
+  workerStatus: "idle"
+});
+
+let pollTimer = null;
+
+onMounted(async () => {
+  await loadProgress();
+  pollTimer = window.setInterval(loadProgress, 5000);
+});
+
+onBeforeUnmount(() => {
+  if (pollTimer) {
+    window.clearInterval(pollTimer);
+  }
+});
+
+async function loadProgress() {
+  try {
+    const data = await fetchNlpMovieProgress();
+    items.value = data.items || [];
+    summary.pendingReviews = data.summary?.pending_reviews || 0;
+    summary.doneReviews = data.summary?.done_reviews || 0;
+    summary.workerStatus = data.summary?.worker_status || "idle";
+  } catch {
+    ElMessage.error("拉取 NLP 进度失败");
+  }
+}
+
+async function handleStart(movieId) {
+  busyMovieId.value = movieId;
+  try {
+    const result = await startMovieAnalysis(movieId, {
+      batchSize: 100,
+      reprocessFailed: false
+    });
+    ElMessage.success(`分析任务已启动：${result.job_id}`);
+    await loadProgress();
+  } catch {
+    ElMessage.error("启动分析失败");
+  } finally {
+    busyMovieId.value = null;
+  }
+}
+</script>
+
 <style scoped>
 .nlp-shell {
   margin-top: 16px;
   padding: 20px;
+  background:
+    radial-gradient(circle at top left, rgba(32, 201, 151, 0.14), transparent 32%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.96), rgba(255, 255, 255, 0.92));
 }
 
 .row {
@@ -40,9 +111,10 @@
 }
 
 .stat-item {
-  background: var(--soft-grey);
-  border-radius: 12px;
-  padding: 14px;
+  background: rgba(245, 247, 250, 0.96);
+  border-radius: 16px;
+  padding: 16px;
+  border: 1px solid rgba(32, 201, 151, 0.14);
 }
 
 p {
@@ -56,15 +128,25 @@ strong {
   font-size: 30px;
 }
 
-.controls {
-  margin-top: 20px;
+.hint-bar {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(32, 201, 151, 0.08);
 }
 
-.btns {
-  margin-top: 16px;
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
+.movie-list {
+  margin-top: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.empty-state {
+  margin-top: 18px;
+  border-radius: 16px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(245, 247, 250, 0.92);
 }
 
 @media (max-width: 900px) {
