@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 
 from fastapi.testclient import TestClient
 
@@ -156,3 +157,138 @@ def test_movie_progress_and_job_detail_return_real_counts():
     assert detail_body["data"]["queued_reviews"] == 4
     assert detail_body["data"]["processed_reviews"] == 1
     assert detail_body["data"]["failed_reviews"] == 1
+
+
+def test_movie_results_endpoint_returns_summary_and_reviews():
+    async def _seed() -> int:
+        async with AsyncSessionLocal() as session:
+            movie = Movie(
+                douban_id="4000010",
+                title="结果抽屉电影",
+                poster_url=None,
+                rating=8.8,
+                review_count=5,
+                spider_status="idle",
+            )
+            session.add(movie)
+            await session.flush()
+
+            session.add_all(
+                [
+                    Review(
+                        movie_id=movie.id,
+                        author="A",
+                        content="正向评论",
+                        rating_stars=5,
+                        nlp_status="DONE",
+                        nlp_polarity="POSITIVE",
+                        nlp_score=0.91,
+                        nlp_keywords='["演技","配乐"]',
+                        nlp_analyzed_at=datetime(2026, 4, 1, 10, 0, 0),
+                    ),
+                    Review(
+                        movie_id=movie.id,
+                        author="B",
+                        content="中性评论",
+                        rating_stars=3,
+                        nlp_status="DONE",
+                        nlp_polarity="NEUTRAL",
+                        nlp_score=0.54,
+                        nlp_keywords='["节奏"]',
+                        nlp_analyzed_at=datetime(2026, 4, 1, 9, 59, 0),
+                    ),
+                    Review(
+                        movie_id=movie.id,
+                        author="E",
+                        content="同一时间戳评论",
+                        rating_stars=4,
+                        nlp_status="DONE",
+                        nlp_polarity="NEGATIVE",
+                        nlp_score=0.2,
+                        nlp_keywords='["拖沓"]',
+                        nlp_analyzed_at=datetime(2026, 4, 1, 9, 59, 0),
+                    ),
+                    Review(
+                        movie_id=movie.id,
+                        author="C",
+                        content="失败评论",
+                        rating_stars=2,
+                        nlp_status="FAILED",
+                        nlp_error_message="bad text",
+                    ),
+                    Review(
+                        movie_id=movie.id,
+                        author="D",
+                        content="处理中评论",
+                        rating_stars=4,
+                        nlp_status="PROCESSING",
+                    ),
+                ]
+            )
+            session.add(
+                Task(
+                    task_uuid="result-job-1",
+                    movie_id=movie.id,
+                    task_type="NLP_ANALYSIS",
+                    status="STARTED",
+                    queued_reviews=5,
+                    processed_reviews=3,
+                    failed_reviews=1,
+                    message="processing",
+                )
+            )
+            await session.commit()
+            return movie.id
+
+    movie_id = asyncio.run(_seed())
+
+    response = client.get(f"/api/v1/nlp/movies/{movie_id}/results?limit=10")
+    body = response.json()
+
+    assert response.status_code == 200
+    assert body["code"] == 200
+    assert body["message"] == "success"
+    assert body["data"]["movie"] == {"movie_id": movie_id, "title": "结果抽屉电影"}
+    assert body["data"]["summary"]["total_reviews"] == 5
+    assert body["data"]["summary"]["done_reviews"] == 3
+    assert body["data"]["summary"]["processing_reviews"] == 1
+    assert body["data"]["summary"]["pending_reviews"] == 0
+    assert body["data"]["summary"]["failed_reviews"] == 1
+    assert body["data"]["summary"]["positive_reviews"] == 1
+    assert body["data"]["summary"]["neutral_reviews"] == 1
+    assert body["data"]["summary"]["negative_reviews"] == 1
+    assert body["data"]["summary"]["average_score"] == 0.55
+    assert body["data"]["summary"]["last_analyzed_at"] == "2026-04-01T10:00:00"
+    assert body["data"]["summary"]["current_job_status"] == "STARTED"
+
+    reviews = body["data"]["reviews"]
+    assert len(reviews) == 5
+    assert reviews[0]["author"] == "A"
+    assert reviews[0]["nlp_keywords"] == ["演技", "配乐"]
+    assert reviews[1]["author"] == "E"
+    assert reviews[2]["author"] == "B"
+    assert reviews[3]["author"] == "D"
+    assert reviews[4]["nlp_error_message"] == "bad text"
+
+    assert reviews[0].keys() == {
+        "id",
+        "author",
+        "rating_stars",
+        "content",
+        "nlp_status",
+        "nlp_polarity",
+        "nlp_score",
+        "nlp_keywords",
+        "nlp_analyzed_at",
+        "nlp_error_message",
+    }
+
+
+def test_movie_results_endpoint_returns_404_when_movie_missing():
+    response = client.get("/api/v1/nlp/movies/999999/results")
+    body = response.json()
+
+    assert response.status_code == 404
+    assert body["code"] == 404
+    assert body["message"] == "movie not found"
+    assert body["data"] is None
