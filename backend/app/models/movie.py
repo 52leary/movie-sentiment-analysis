@@ -17,6 +17,7 @@ class Movie(Base):
     release_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)
     spider_status: Mapped[str] = mapped_column(String(32), default="idle")
+    next_comment_start: Mapped[int] = mapped_column(Integer, default=0)
     last_crawled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(

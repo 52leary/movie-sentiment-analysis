@@ -15,3 +15,20 @@ frontend/dist/
 backend/pytest-cache-files-*/
 backend/tests/*.sqlite3
 backend/runtime/
+.env
+
+# --- [补充配置] 编辑器与IDE ---
+.vscode/
+.idea/
+
+# --- [补充配置] 操作系统生成的隐藏文件 ---
+.DS_Store
+Thumbs.db
+
+# --- [补充配置] 日志文件 ---
+*.log
+backend/logs/
+
+# --- [补充配置] 本地测试的通用数据库 ---
+*.sqlite
+*.db

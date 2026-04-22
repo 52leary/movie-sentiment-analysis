@@ -40,6 +40,60 @@
   * 前端触发扫码登录后，`backend_api` 将二维码图片和后续获取的 Cookie 序列化文件存入此卷。
   * `celery_worker_spider` 运行时直接从此卷读取最新的 `.json` Cookie 环境文件拉起无头浏览器，从而避开主业务重启导致会话失效的灾难，实现彻底的物理隔离。
 
+## 3.3 新增独立免登录爬虫子域 (Guest Tunnel Spider)
+
+针对豆瓣电影短评新增一条**完全独立于扫码登录方案**的采集子域。该子域的设计目标不是取代现有扫码 Cookie 方案，而是在当前爬虫页中新增一个“免登录爬取”入口，以“隧道代理 + 免登录访问”的方式抓取固定范围的短评数据。
+
+### 3.3.1 设计目标
+1. **与原扫码方案完全隔离**：不得复用扫码认证状态机、Cookie 读写文件、二维码会话轮询逻辑。
+2. **接口分域**：所有免登录方案接口必须收敛到 `/api/v1/spider/guest/*` 前缀，不得混入现有 `/api/v1/spider/auth/*` 链路。
+3. **运行时独立**：在当前代码结构中，允许与现有后端进程同仓部署，但必须拥有独立的 `guest_spider_service`、`guest_engine`、任务标识与前端状态缓存键。
+4. **数据兼容主业务**：抓取出的评论允许继续落入既有评论表供 NLP 与报表使用，但必须可追溯其来源方案。
+
+### 3.3.2 固定抓取策略 (锁定 V1)
+免登录方案 V1 不做动态配置，统一锁定为以下规则：
+1. 评论桶固定为三档：好评 `percent_type=h`、一般 `percent_type=m`、差评 `percent_type=l`。
+2. 每档抓取 `5` 页，每页 `20` 条。
+3. 单任务理论目标总数固定为 `300` 条。
+4. 页面偏移固定为 `start=0/20/40/60/80`。
+
+### 3.3.3 包结构与职责边界
+建议新增以下实现单元：
+1. `backend/app/services/guest_spider_service.py`
+   负责免登录任务创建、状态维护、事件发布、任务执行编排。
+2. `backend/app/workers/crawler/guest_engine.py`
+   负责代理接入、Playwright 上下文构建、固定 15 个评论页的抓取与解析。
+3. `backend/app/api/routes/spider_guest.py`
+   负责暴露独立的 REST 接口与 SSE 事件流。
+4. `frontend/src/components/movies/GuestTaskDialog.vue`
+   负责免登录任务独立弹窗，不复用扫码任务弹窗。
+5. `frontend/src/components/movies/GuestSpiderTaskPanel.vue`
+   负责免登录任务独立进度展示。
+
+### 3.3.4 数据与状态隔离约束
+1. **不得复用扫码认证态**：
+   `guest_spider_service` 禁止调用现有 `SpiderService.ensure_auth_ready()`。
+2. **不得复用扫码 UI 状态**：
+   前端不得在免登录任务提交前触发“人工扫码验证”弹窗。
+3. **不得污染原续爬游标**：
+   免登录方案禁止读写 `movies.next_comment_start` 作为主游标。该字段仅保留给原扫码方案。
+4. **任务存储必须可区分方案来源**：
+   若继续使用现有 `tasks` 表，至少需要增加 `task_channel` 或等价字段，显式标明 `auth_cookie` / `guest_tunnel`。
+   若本阶段改动数据库成本可接受，优先新增独立表 `guest_spider_tasks`，以实现更彻底的物理隔离。
+5. **评论来源可追溯**：
+   评论表应补充 `crawler_source`、`comment_bucket` 或等价字段，至少能区分评论来自 `guest_tunnel` 方案以及所属评论桶。
+
+### 3.3.5 配置防腐墙
+免登录方案禁止复用现有 `CRAWLER_PROXY_*` 或扫码方案环境变量名。必须使用独立配置键，例如：
+* `GUEST_SPIDER_USE_PLAYWRIGHT`
+* `GUEST_SPIDER_PROXY_SERVER`
+* `GUEST_SPIDER_PROXY_USERNAME`
+* `GUEST_SPIDER_PROXY_PASSWORD`
+* `GUEST_SPIDER_PAGES_PER_BUCKET`
+* `GUEST_SPIDER_PAGE_SIZE`
+
+上述变量的真实凭据仅允许存放在 `.env` 或部署平台密钥管理中，不得写入版本库文档。
+
 ## 4. 核心数据流防腐边界规范 (Anti-Corruption constraints)
 
 1. **爬虫与主业务双向物理隔离**：
@@ -48,3 +102,5 @@
    前端 UI 开发 (Phase 1) 期间，所有的 HTTP 请求必须由 FastAPI 提供的 Mock 数据接口（或纯静态 Mock）接管，不依赖真实的爬虫或者数据库。只有 UI/UX 体验评审（符合现代玻璃拟态审美）通过后，方可对接真实数据 (Phase 2)。
 3. **反爬漏洞POC前置**：
    在真正编写 `spider` 调度之前，必须使用独立脱壳的 `.py` 脚本成功打通豆瓣 Cookie 扫码并获取任意一部电影的数据（控制台输出）。这属于架构级卡点。
+4. **双爬虫方案禁止补丁式混合**：
+   现有扫码登录方案与新增免登录代理方案不得通过在同一个 Service 中添加布尔分支的方式耦合。若共享任何代码，只允许共享纯函数级 DOM 清洗工具，不允许共享认证态、任务态或页面交互状态机。

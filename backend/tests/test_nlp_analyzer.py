@@ -1,3 +1,5 @@
+import time
+
 from app.workers.nlp.analyzers.snownlp_analyzer import SnowNLPSentimentAnalyzer
 from app.workers.nlp.analyzers.transformer_analyzer import TransformerSentimentAnalyzer
 from app.workers.nlp.keywords import KeywordExtractor
@@ -120,9 +122,9 @@ def test_transformer_analyzer_maps_pipeline_output(monkeypatch):
             assert texts == ["真的很好看"]
             assert batch_size == 16
             return [[
-                {"label": "positive", "score": 0.82},
-                {"label": "neutral", "score": 0.11},
-                {"label": "negative", "score": 0.07},
+                {"label": "LABEL_2", "score": 0.76},
+                {"label": "LABEL_1", "score": 0.18},
+                {"label": "LABEL_0", "score": 0.06},
             ]]
 
     monkeypatch.setattr(
@@ -130,9 +132,126 @@ def test_transformer_analyzer_maps_pipeline_output(monkeypatch):
         lambda *args, **kwargs: FakePipeline(),
     )
 
-    analyzer = TransformerSentimentAnalyzer(model_name="fake-model", device="cpu", batch_size=16)
+    analyzer = TransformerSentimentAnalyzer(
+        model_name="fake-model",
+        device="cpu",
+        batch_size=16,
+        label_map={"LABEL_0": "NEGATIVE", "LABEL_1": "NEUTRAL", "LABEL_2": "POSITIVE"},
+    )
     result = analyzer.analyze("真的很好看")
 
     assert result.raw_polarity == "POSITIVE"
-    assert result.raw_confidence == 0.82
-    assert result.raw_probs == {"POSITIVE": 0.82, "NEUTRAL": 0.11, "NEGATIVE": 0.07}
+    assert result.raw_confidence == 0.76
+    assert result.raw_probs == {"POSITIVE": 0.76, "NEUTRAL": 0.18, "NEGATIVE": 0.06}
+
+
+def test_transformer_analyzer_accepts_native_neutral_output(monkeypatch):
+    class FakePipeline:
+        def __call__(self, texts, batch_size):
+            assert texts == ["整体还行"]
+            assert batch_size == 16
+            return [[
+                {"label": "neutral", "score": 0.61},
+                {"label": "positive", "score": 0.25},
+                {"label": "negative", "score": 0.14},
+            ]]
+
+    monkeypatch.setattr(
+        "app.workers.nlp.analyzers.transformer_analyzer.build_text_classification_pipeline",
+        lambda *args, **kwargs: FakePipeline(),
+    )
+
+    analyzer = TransformerSentimentAnalyzer(
+        model_name="fake-model",
+        device="cpu",
+        batch_size=16,
+        label_map={"positive": "POSITIVE", "neutral": "NEUTRAL", "negative": "NEGATIVE"},
+    )
+    result = analyzer.analyze("整体还行")
+
+    assert result.raw_polarity == "NEUTRAL"
+    assert result.raw_confidence == 0.61
+    assert result.raw_probs == {"POSITIVE": 0.25, "NEUTRAL": 0.61, "NEGATIVE": 0.14}
+
+
+def test_transformer_analyzer_defends_against_incomplete_output(monkeypatch):
+    class FakePipeline:
+        def __call__(self, texts, batch_size):
+            assert texts == ["一般"]
+            assert batch_size == 16
+            return [[{"label": "unknown", "score": 0.91}]]
+
+    monkeypatch.setattr(
+        "app.workers.nlp.analyzers.transformer_analyzer.build_text_classification_pipeline",
+        lambda *args, **kwargs: FakePipeline(),
+    )
+
+    analyzer = TransformerSentimentAnalyzer(
+        model_name="fake-model",
+        device="cpu",
+        batch_size=16,
+        label_map={},
+    )
+    result = analyzer.analyze("一般")
+
+    assert result.raw_polarity == "NEUTRAL"
+    assert result.raw_confidence == 1.0
+    assert result.raw_probs == {"POSITIVE": 0.0, "NEUTRAL": 1.0, "NEGATIVE": 0.0}
+
+
+def test_transformer_analyzer_init_times_out_fast(monkeypatch):
+    def slow_pipeline(*args, **kwargs):
+        time.sleep(0.2)
+        return object()
+
+    monkeypatch.setattr(
+        "app.workers.nlp.analyzers.transformer_analyzer.build_text_classification_pipeline",
+        slow_pipeline,
+    )
+
+    try:
+        TransformerSentimentAnalyzer(
+            model_name="fake-model",
+            device="cpu",
+            batch_size=16,
+            label_map={},
+            init_timeout_seconds=0.05,
+        )
+    except RuntimeError as exc:
+        assert "timed out" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected timeout")
+
+
+def test_transformer_analyzer_inference_times_out_and_marks_unhealthy(monkeypatch):
+    class SlowPipeline:
+        def __call__(self, texts, batch_size):
+            time.sleep(0.2)
+            return [[{"label": "positive", "score": 0.9}]]
+
+    monkeypatch.setattr(
+        "app.workers.nlp.analyzers.transformer_analyzer.build_text_classification_pipeline",
+        lambda *args, **kwargs: SlowPipeline(),
+    )
+
+    analyzer = TransformerSentimentAnalyzer(
+        model_name="fake-model",
+        device="cpu",
+        batch_size=16,
+        label_map={"positive": "POSITIVE"},
+        inference_timeout_seconds=0.05,
+    )
+
+    try:
+        analyzer.analyze("真的很好看")
+    except RuntimeError as exc:
+        assert "timed out" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected timeout")
+
+    try:
+        analyzer.analyze("再次调用")
+    except RuntimeError as exc:
+        assert "unavailable" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("expected unhealthy analyzer")

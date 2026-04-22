@@ -18,14 +18,34 @@ export async function startMovieAnalysis(
 
 export async function fetchNlpMovieResults(
   movieId,
-  { limit = 50, polarity = "", status = "" } = {}
+  {
+    page = 1,
+    pageSize = 10,
+    polarity = "",
+    status = "",
+    sortBy = "nlp_score",
+    sortOrder = "desc",
+    scoreMin = null,
+    scoreMax = null
+  } = {}
 ) {
-  const params = { limit };
+  const params = {
+    page,
+    page_size: pageSize,
+    sort_by: sortBy,
+    sort_order: sortOrder
+  };
   if (polarity) {
     params.polarity = polarity;
   }
   if (status) {
     params.status = status;
+  }
+  if (scoreMin !== null && scoreMin !== undefined) {
+    params.score_min = scoreMin;
+  }
+  if (scoreMax !== null && scoreMax !== undefined) {
+    params.score_max = scoreMax;
   }
 
   const response = await apiClient.get(`/nlp/movies/${movieId}/results`, {
@@ -36,5 +56,15 @@ export async function fetchNlpMovieResults(
 
 export async function fetchNlpJob(jobId) {
   const response = await apiClient.get(`/nlp/jobs/${jobId}`);
+  return response.data.data;
+}
+
+export async function cancelNlpJob(jobId) {
+  const response = await apiClient.post(`/nlp/jobs/${jobId}/cancel`);
+  return response.data.data;
+}
+
+export async function fetchNlpBackendStatus() {
+  const response = await apiClient.get("/nlp/backend");
   return response.data.data;
 }

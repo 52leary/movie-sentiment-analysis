@@ -21,3 +21,8 @@ class RawSentimentResult:
 class BaseSentimentAnalyzer(Protocol):
     def analyze(self, text: str) -> SentimentAnalysisResult:
         ...
+
+
+class RawSentimentAnalyzer(Protocol):
+    def analyze(self, text: str) -> RawSentimentResult:
+        ...

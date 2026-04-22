@@ -8,7 +8,13 @@ vi.mock("@/api/client", () => ({
 }));
 
 import apiClient from "@/api/client";
-import { fetchNlpMovieProgress, fetchNlpMovieResults, startMovieAnalysis } from "@/api/nlp";
+import {
+  cancelNlpJob,
+  fetchNlpBackendStatus,
+  fetchNlpMovieProgress,
+  fetchNlpMovieResults,
+  startMovieAnalysis
+} from "@/api/nlp";
 
 describe("nlp api helpers", () => {
   beforeEach(() => {
@@ -41,10 +47,10 @@ describe("nlp api helpers", () => {
       data: { data: { movie: { movie_id: 6 }, summary: { done_reviews: 1 }, reviews: [] } }
     });
 
-    const result = await fetchNlpMovieResults(6, { limit: 20 });
+    const result = await fetchNlpMovieResults(6, { page: 2, pageSize: 10 });
 
     expect(apiClient.get).toHaveBeenCalledWith("/nlp/movies/6/results", {
-      params: { limit: 20 }
+      params: { page: 2, page_size: 10, sort_by: "nlp_score", sort_order: "desc" }
     });
     expect(result.movie.movie_id).toBe(6);
   });
@@ -52,10 +58,46 @@ describe("nlp api helpers", () => {
   it("requests filtered movie results", async () => {
     apiClient.get.mockResolvedValueOnce({ data: { data: { reviews: [] } } });
 
-    await fetchNlpMovieResults(3, { limit: 20, polarity: "NEGATIVE", status: "DONE" });
+    await fetchNlpMovieResults(3, {
+      page: 1,
+      pageSize: 10,
+      polarity: "NEGATIVE",
+      status: "DONE",
+      sortBy: "nlp_score",
+      sortOrder: "asc",
+      scoreMin: 0,
+      scoreMax: 0.3
+    });
 
     expect(apiClient.get).toHaveBeenCalledWith("/nlp/movies/3/results", {
-      params: { limit: 20, polarity: "NEGATIVE", status: "DONE" }
+      params: {
+        page: 1,
+        page_size: 10,
+        polarity: "NEGATIVE",
+        status: "DONE",
+        sort_by: "nlp_score",
+        sort_order: "asc",
+        score_min: 0,
+        score_max: 0.3
+      }
     });
+  });
+
+  it("cancels an nlp job", async () => {
+    apiClient.post.mockResolvedValueOnce({ data: { data: { job_id: "job-2", status: "CANCELLED" } } });
+
+    const result = await cancelNlpJob("job-2");
+
+    expect(apiClient.post).toHaveBeenCalledWith("/nlp/jobs/job-2/cancel");
+    expect(result.status).toBe("CANCELLED");
+  });
+
+  it("fetches backend status", async () => {
+    apiClient.get.mockResolvedValueOnce({ data: { data: { active_backend: "snownlp" } } });
+
+    const result = await fetchNlpBackendStatus();
+
+    expect(apiClient.get).toHaveBeenCalledWith("/nlp/backend");
+    expect(result.active_backend).toBe("snownlp");
   });
 });

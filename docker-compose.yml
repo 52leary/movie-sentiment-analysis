@@ -1,4 +1,20 @@
 services:
+  nlp-model-bootstrap:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    container_name: movie-demo-nlp-model-bootstrap
+    working_dir: /app
+    command: python -u -m app.workers.nlp.bootstrap_transformer
+    env_file:
+      - .env.example
+    environment:
+      HF_HOME: /app/runtime/nlp/huggingface
+      HF_HUB_DISABLE_XET: "1"
+    volumes:
+      - ./backend:/app
+    restart: "no"
+
   mysql:
     image: mysql:8.0
     container_name: movie-demo-mysql
@@ -35,11 +51,19 @@ services:
       dockerfile: Dockerfile.dev
     container_name: movie-demo-backend
     working_dir: /app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     env_file:
       - .env.example
     environment:
+      HF_HOME: /app/runtime/nlp/huggingface
+      HF_HUB_DISABLE_XET: "1"
       WATCHFILES_IGNORE_PERMISSION_DENIED: "true"
+      GUEST_SPIDER_USE_PLAYWRIGHT: ${GUEST_SPIDER_USE_PLAYWRIGHT:-true}
+      GUEST_SPIDER_PROXY_SERVER: ${GUEST_SPIDER_PROXY_SERVER:-}
+      GUEST_SPIDER_PROXY_USERNAME: ${GUEST_SPIDER_PROXY_USERNAME:-}
+      GUEST_SPIDER_PROXY_PASSWORD: ${GUEST_SPIDER_PROXY_PASSWORD:-}
+      GUEST_SPIDER_PAGES_PER_BUCKET: ${GUEST_SPIDER_PAGES_PER_BUCKET:-5}
+      GUEST_SPIDER_PAGE_SIZE: ${GUEST_SPIDER_PAGE_SIZE:-20}
     ports:
       - "8000:8000"
     volumes:
@@ -56,12 +80,17 @@ services:
       dockerfile: Dockerfile.dev
     container_name: movie-demo-celery-worker
     working_dir: /app
-    command: celery -A app.workers.nlp.celery_app:celery_app worker --loglevel=info --queues nlp
+    command: celery -A app.workers.nlp.celery_app:celery_app worker --loglevel=info --queues nlp --pool=solo
     env_file:
       - .env.example
+    environment:
+      HF_HOME: /app/runtime/nlp/huggingface
+      HF_HUB_DISABLE_XET: "1"
     volumes:
       - ./backend:/app
     depends_on:
+      nlp-model-bootstrap:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
       redis:

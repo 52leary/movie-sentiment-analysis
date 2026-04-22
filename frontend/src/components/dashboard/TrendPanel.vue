@@ -5,7 +5,7 @@
       <div ref="chartRef" class="chart" />
     </article>
     <article class="panel stats-grid">
-      <div v-for="item in stats" :key="item.label" class="mini-card">
+      <div v-for="item in summaryItems" :key="item.label" class="mini-card">
         <i :style="{ backgroundColor: item.color }" />
         <p>{{ item.label }}</p>
         <strong>{{ item.value }}</strong>
@@ -16,47 +16,32 @@
 
 <script setup>
 import * as echarts from "echarts";
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 
-import { dashboardTrend } from "@/mock/api";
+const props = defineProps({
+  stats: {
+    type: Object,
+    default: () => ({})
+  },
+  trend: {
+    type: Object,
+    default: () => ({ dates: [], series: [] })
+  }
+});
 
 const chartRef = ref(null);
 let chartInstance;
 
-const stats = [
-  { label: "电影总数", value: "128", color: "#4480F7" },
-  { label: "评论总数", value: "45210", color: "#F5A623" },
-  { label: "已分析", value: "38000", color: "#20C997" },
-  { label: "追踪任务", value: "3", color: "#8B5CF6" }
-];
+const summaryItems = computed(() => [
+  { label: "电影总数", value: Number(props.stats.total_movies || 0), color: "#4480F7" },
+  { label: "评论总数", value: Number(props.stats.total_reviews || 0), color: "#F5A623" },
+  { label: "已分析", value: Number(props.stats.analyzed_reviews || 0), color: "#20C997" },
+  { label: "追踪任务", value: Number(props.stats.pending_tasks || 0), color: "#8B5CF6" }
+]);
 
 onMounted(() => {
   chartInstance = echarts.init(chartRef.value);
-  chartInstance.setOption({
-    tooltip: { trigger: "axis", borderRadius: 12 },
-    legend: { data: ["新增评价数", "新分析数"] },
-    grid: { left: 20, right: 20, top: 50, bottom: 20, containLabel: true },
-    xAxis: { type: "category", data: dashboardTrend.dates, boundaryGap: false },
-    yAxis: { type: "value" },
-    series: [
-      {
-        name: "新增评价数",
-        type: "line",
-        smooth: true,
-        data: dashboardTrend.reviewSeries,
-        color: "#4480F7",
-        areaStyle: { color: "rgba(68,128,247,0.15)" }
-      },
-      {
-        name: "新分析数",
-        type: "line",
-        smooth: true,
-        data: dashboardTrend.nlpSeries,
-        color: "#20C997",
-        areaStyle: { color: "rgba(32,201,151,0.14)" }
-      }
-    ]
-  });
+  renderChart();
   window.addEventListener("resize", resizeChart);
 });
 
@@ -68,6 +53,53 @@ onUnmounted(() => {
 function resizeChart() {
   chartInstance?.resize();
 }
+
+function renderChart() {
+  if (!chartInstance) {
+    return;
+  }
+  const series = props.trend.series || [];
+  const reviewSeries = series.find((item) => item.name === "新增评价数")?.data || [];
+  const analyzedSeries = series.find((item) => item.name === "新分析数")?.data || [];
+
+  chartInstance.setOption({
+    tooltip: { trigger: "axis", borderRadius: 12 },
+    legend: { data: ["新增评价数", "新分析数"] },
+    grid: { left: 20, right: 20, top: 50, bottom: 20, containLabel: true },
+    xAxis: {
+      type: "category",
+      data: (props.trend.dates || []).map((item) => String(item).slice(5)),
+      boundaryGap: false
+    },
+    yAxis: { type: "value" },
+    series: [
+      {
+        name: "新增评价数",
+        type: "line",
+        smooth: true,
+        data: reviewSeries,
+        color: "#4480F7",
+        areaStyle: { color: "rgba(68,128,247,0.15)" }
+      },
+      {
+        name: "新分析数",
+        type: "line",
+        smooth: true,
+        data: analyzedSeries,
+        color: "#20C997",
+        areaStyle: { color: "rgba(32,201,151,0.14)" }
+      }
+    ]
+  });
+}
+
+watch(
+  () => props.trend,
+  () => {
+    renderChart();
+  },
+  { deep: true }
+);
 </script>
 
 <style scoped>

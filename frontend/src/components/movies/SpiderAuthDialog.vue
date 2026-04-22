@@ -47,10 +47,10 @@ watch(
 );
 
 const statusTagType = computed(() => {
-  if (props.statusPhase === "cookie_mounted" || props.statusPhase === "finished") {
+  if (props.statusPhase === "AUTHORIZED") {
     return "success";
   }
-  if (props.statusPhase === "failed") {
+  if (props.statusPhase === "FAILED" || props.statusPhase === "INVALID" || props.statusPhase === "EXPIRED") {
     return "danger";
   }
   return "warning";
@@ -82,4 +82,3 @@ const statusTagType = computed(() => {
   line-height: 1.5;
 }
 </style>
-

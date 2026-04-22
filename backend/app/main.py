@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, dashboard, movies, nlp, reports, spider
+from app.api.routes import auth, dashboard, movies, nlp, reports, spider, spider_guest
 from app.core.config import settings
 from app.db.base import Base
 from app.db.schema_sync import ensure_nlp_columns
@@ -33,5 +33,6 @@ app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(movies.router)
 app.include_router(spider.router)
+app.include_router(spider_guest.router)
 app.include_router(nlp.router)
 app.include_router(reports.router)

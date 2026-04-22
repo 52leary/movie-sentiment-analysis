@@ -1,0 +1,193 @@
+<html><head><link type="text/css" rel="stylesheet" href="https://img1.doubanio.com/f/accounts/c39522dfddfa213810ecb7efcaea159df8be20f7/dist/passport/login/base.css">
+
+
+</head><body><div id="app"><div class="account-body login-start account-anonymous account-main login-wrap"><div class="account-body-tabs"><ul class="tab-start"><li class="account-tab-phone on">短信登录／注册</li><li class="account-tab-account">密码登录</li></ul><ul class="tab-quick"><li class="account-tab-scan">二维码登录</li></ul><div class="account-tab-switch"><div class="account-tab-switch-icon"><a class="quick icon-switch"></a><a class="start icon-switch"></a></div></div></div><div class="account-tabcon-start"><div class="account-form"><div class="account-form-tips">请仔细阅读 <a target="_blank" href="https://accounts.douban.com/passport/agreement?hide_accept=1">豆瓣使用协议、豆瓣个人信息保护政策</a></div><div class="account-form-field account-form-field-phone"><span class="icon clear-input hide"></span><div class="global-phone-input-input"><span class="global-phone-input-area">+86</span><input class="global-phone-input-phone" type="phone" placeholder="手机号"></div></div><div class="account-form-field account-form-codes"><input type="text" name="code" maxlength="6" class="account-form-input" placeholder="验证码" value=""><div class="account-form-field-code"><a href="#">获取验证码</a></div></div><div class="account-form-field-submit"><a href="#" class="btn btn-phone">登录豆瓣</a></div></div><div class="account-form-ft"><p class="account-form-link"><a target="_blank" class="help-link" href="https://help.douban.com/account?app=1#t1-q5" data-action="login_phone_nocode">收不到验证码</a></p></div><div class="account-form-3rd account-form-3rd-anonymous"><div class="account-form-3rd-hd">第三方登录: </div><div class="account-form-3rd-bd"><a href="https://www.douban.com/accounts/connect/wechat/?from=&amp;redir=/" class="link-3rd-wx link-3rd-wx-on" target="_top" title="用微信登录">wechat</a><a href="https://www.douban.com/accounts/connect/sina_weibo/?from=&amp;redir=/&amp;fallback=" class="link-3rd-wb link-3rd-wb-on" target="_top" title="用微博登录">weibo</a></div></div></div><div class="account-tabcon-quick account-quick"></div></div></div>
+
+  <script type="text/html" id="template-global-phone">
+    <ul class="GlobalPhoneList">
+        <li class="is-active">
+          <span class="GlobalPhoneItem-district">
+            中国大陆
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=CN>+86</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            中国香港
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=HK>+852</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            中国澳门
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=MO>+853</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            中国台湾
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=TW>+886</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            日本
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=JP>+81</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            韩国
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=KR>+82</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            新加坡
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=SG>+65</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            泰国
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=TH>+66</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            马来西亚
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=MY>+60</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            美国
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=US>+1</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            加拿大
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=CA>+1</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            澳大利亚
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=AU>+61</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            英国
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=GB>+44</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            德国
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=DE>+49</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            法国
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=FR>+33</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            俄罗斯
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=RU>+7</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            印度
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=IN>+91</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            新西兰
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=NZ>+64</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            意大利
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=IT>+39</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            荷兰
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=NL>+31</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            西班牙
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=ES>+34</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            瑞典
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=SE>+46</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            奥地利
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=AT>+43</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            瑞士
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=CH>+41</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            立陶宛
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=LT>+370</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            菲律宾
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=PH>+63</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            印度尼西亚
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=ID>+62</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            越南
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=VN>+84</span>
+        </li>
+        <li class="">
+          <span class="GlobalPhoneItem-district">
+            阿联酋
+          </span>
+          <span class="GlobalPhoneItem-number" data-abbr=AE>+971</span>
+        </li>
+    </ul>
+  </script>
+
+
+
+
+<script src="https://img1.doubanio.com/f/accounts/47d0af5038f4f733a9e167c6784d8adf37cbc138/dist/passport/polyfill.js"></script>
+<script type="text/javascript">
+  window._CONFIG = {"redirect_in_iframe": false, "default_redir": "https://www.douban.com", "douban_group": "https://www.douban.com/group/", "is_ark": null, "weibo_url": "https://www.douban.com/accounts/connect/sina_weibo/?from=&redir=/&fallback=", "redir": null, "wechat_url": "https://www.douban.com/accounts/connect/wechat/?from=&redir=/", "pics": [], "source": "", "qq_url": "https://www.douban.com/accounts/connect/qq/?from=&redir=/", "login_source": "anony", "is_ark_app": false, "ark_cls": "", "supported_countries": "[[\"CN\",\"China\",\"+86\",\"\u4e2d\u56fd\u5927\u9646\"],[\"HK\",\"Hong Kong\",\"+852\",\"\u4e2d\u56fd\u9999\u6e2f\"],[\"MO\",\"Macao\",\"+853\",\"\u4e2d\u56fd\u6fb3\u95e8\"],[\"TW\",\"Taiwan\",\"+886\",\"\u4e2d\u56fd\u53f0\u6e7e\"],[\"JP\",\"Japan\",\"+81\",\"\u65e5\u672c\"],[\"KR\",\"South Korea\",\"+82\",\"\u97e9\u56fd\"],[\"SG\",\"Singapore\",\"+65\",\"\u65b0\u52a0\u5761\"],[\"TH\",\"Thailand\",\"+66\",\"\u6cf0\u56fd\"],[\"MY\",\"Malaysia\",\"+60\",\"\u9a6c\u6765\u897f\u4e9a\"],[\"US\",\"United States\",\"+1\",\"\u7f8e\u56fd\"],[\"CA\",\"Canada\",\"+1\",\"\u52a0\u62ff\u5927\"],[\"AU\",\"Australia\",\"+61\",\"\u6fb3\u5927\u5229\u4e9a\"],[\"GB\",\"United Kingdom\",\"+44\",\"\u82f1\u56fd\"],[\"DE\",\"Germany\",\"+49\",\"\u5fb7\u56fd\"],[\"FR\",\"France\",\"+33\",\"\u6cd5\u56fd\"],[\"RU\",\"Russia\",\"+7\",\"\u4fc4\u7f57\u65af\"],[\"IN\",\"India\",\"+91\",\"\u5370\u5ea6\"],[\"NZ\",\"New Zealand\",\"+64\",\"\u65b0\u897f\u5170\"],[\"IT\",\"Italy\",\"+39\",\"\u610f\u5927\u5229\"],[\"NL\",\"Netherlands\",\"+31\",\"\u8377\u5170\"],[\"ES\",\"Spain\",\"+34\",\"\u897f\u73ed\u7259\"],[\"SE\",\"Sweden\",\"+46\",\"\u745e\u5178\"],[\"AT\",\"Austria\",\"+43\",\"\u5965\u5730\u5229\"],[\"CH\",\"Switzerland\",\"+41\",\"\u745e\u58eb\"],[\"LT\",\"Lithuania\",\"+370\",\"\u7acb\u9676\u5b9b\"],[\"PH\",\"Philippines\",\"+63\",\"\u83f2\u5f8b\u5bbe\"],[\"ID\",\"Indonesia\",\"+62\",\"\u5370\u5ea6\u5c3c\u897f\u4e9a\"],[\"VN\",\"Vietnam\",\"+84\",\"\u8d8a\u5357\"],[\"AE\",\"United Arab Emirates\",\"+971\",\"\u963f\u8054\u914b\"]]", "is_qq_login": false, "is_anony": true, "douban_account": "https://accounts.douban.com"};
+</script>
+<script src="https://img1.doubanio.com/f/accounts/d3f1e496bbba865fc0ad8c2b0480dcb388ced80f/dist/passport/login/base.js"></script><div></div>
+</body></html>
